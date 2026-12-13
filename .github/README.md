@@ -57,27 +57,39 @@ venv/bin/nvitop --cyber
 venv/bin/python guardian_tk.py
 ```
 
-![The Workstation Guardian desktop window](assets/guardian-window.png)
+The window refreshes every second. A tab bar at the top switches between four views; click a tab
+or press its number.
 
-*GPU and host readings are live; the process list shows example processes.*
+**1 Overview:** bars for each GPU (core load, VRAM, temperature, power, fan) with a two-minute
+history graph, bars for host CPU and RAM, and the active process sentinel.
 
-The window refreshes every second and shows:
+![The Overview tab](assets/guardian-overview.png)
 
-- **GPU:** core load, VRAM, temperature, power and fan for each GPU, with a two-minute history
-  graph of core and VRAM use.
-- **Host:** CPU and RAM use.
-- **Active process sentinel:** every GPU process, sorted by VRAM, with badges:
+**2 Resources:** scrolling 60-second graphs in the style of GNOME System Monitor, for the GPU, each
+CPU core, memory and swap, network and disk. The scale follows the data: a CPU idling under 20%
+is drawn on a 0–25% axis, which grows to 100% only when the load does.
 
-  | Badge | When |
-  |-------|------|
-  | `[HIGH-VRAM]` | the process uses 8 GiB of VRAM or more |
-  | `[COMPUTE-HEAVY]` | its GPU SM utilization is 75% or more |
-  | `[DAEMON]` | it runs as `root` or `gdm`, or is the X server |
+![The Resources tab](assets/guardian-resources.png)
+
+*GPU and host readings in both screenshots are live; the process list shows example processes.*
+
+**3 Processes:** the full GPU process list.
+
+**4 File Systems:** every mounted disk with its size, free and used space, and a usage bar.
+
+The process lists mark each GPU process with a badge:
+
+| Badge | When |
+|-------|------|
+| `[HIGH-VRAM]` | the process uses 8 GiB of VRAM or more |
+| `[COMPUTE-HEAVY]` | its GPU SM utilization is 75% or more |
+| `[DAEMON]` | it runs as `root` or `gdm`, or is the X server |
 
 The window stays on top of other windows by default.
 
 | Key | Action |
 |-----|--------|
+| `1`–`4` | Switch view |
 | `Q` | Close |
 | `R` | Refresh now |
 | `T` | Turn always-on-top off or on |
