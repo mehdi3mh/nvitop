@@ -57,6 +57,10 @@ venv/bin/nvitop --cyber
 venv/bin/python guardian_tk.py
 ```
 
+![The Workstation Guardian desktop window](assets/guardian-window.png)
+
+*GPU and host readings are live; the process list shows example processes.*
+
 The window refreshes every second and shows:
 
 - **GPU:** core load, VRAM, temperature, power and fan for each GPU, with a two-minute history
