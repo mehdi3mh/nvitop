@@ -4,6 +4,12 @@
 # pylint: disable=missing-module-docstring
 
 from nvitop.tui.library import host
+from nvitop.tui.library.cyber_ops_theme import (
+    CyberOpsLoadingIntensity,
+    CyberOpsTheme,
+    ThreatLevel,
+    calculate_threat_level,
+)
 from nvitop.tui.library.device import Device, MigDevice
 from nvitop.tui.library.displayable import Displayable, DisplayableContainer
 from nvitop.tui.library.history import BufferedHistoryGraph, HistoryGraph
@@ -70,6 +76,8 @@ __all__ = [
     'USERNAME',
     'USER_CONTEXT',
     'BufferedHistoryGraph',
+    'CyberOpsLoadingIntensity',
+    'CyberOpsTheme',
     'Device',
     'Displayable',
     'DisplayableContainer',
@@ -85,8 +93,10 @@ __all__ = [
     'NaType',
     'Selection',
     'Snapshot',
+    'ThreatLevel',
     'WideString',
     'bytes2human',
+    'calculate_threat_level',
     'colored',
     'cut_string',
     'host',

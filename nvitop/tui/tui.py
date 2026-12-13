@@ -53,6 +53,7 @@ class TUI(DisplayableContainer[Union[BaseScreen, MessageBox]]):  # pylint: disab
         interval: float | None = None,
         readonly: bool = False,
         win: curses.window | None = None,
+        cyber_ops: bool = False,
     ) -> None:
         super().__init__(win, root=self)
 
@@ -63,6 +64,7 @@ class TUI(DisplayableContainer[Union[BaseScreen, MessageBox]]):  # pylint: disab
 
         self.no_unicode: bool = no_unicode
         self.readonly: bool = readonly
+        self.cyber_ops: bool = cyber_ops
 
         self.devices: list[Device] = devices
         self.device_count: int = len(self.devices)
@@ -74,6 +76,7 @@ class TUI(DisplayableContainer[Union[BaseScreen, MessageBox]]):  # pylint: disab
             mode=mode,
             win=win,
             root=self,
+            cyber_ops=cyber_ops,
         )
         self.main_screen.visible = True
         self.main_screen.focused = False

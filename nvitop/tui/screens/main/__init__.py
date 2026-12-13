@@ -49,6 +49,7 @@ class MainScreen(BaseSelectableScreen):  # pylint: disable=too-many-instance-att
         mode: MonitorMode,
         win: curses.window | None,
         root: TUI,
+        cyber_ops: bool = False,
     ) -> None:
         super().__init__(win, root)
 
@@ -61,6 +62,7 @@ class MainScreen(BaseSelectableScreen):  # pylint: disable=too-many-instance-att
 
         self.devices: list[Device] = devices
         self.device_count: int = len(self.devices)
+        self.cyber_ops: bool = cyber_ops
 
         self.snapshot_lock = threading.Lock()
 
@@ -69,6 +71,7 @@ class MainScreen(BaseSelectableScreen):  # pylint: disable=too-many-instance-att
             compact,
             win=win,
             root=root,
+            cyber_ops=cyber_ops,
         )
         self.device_panel.focused = False
         self.add_child(self.device_panel)

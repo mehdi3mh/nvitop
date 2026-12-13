@@ -15,6 +15,8 @@ from nvitop.tui.library import (
     Device,
     MigDevice,
     Snapshot,
+    ThreatLevel,
+    calculate_threat_level,
     colored,
     cut_string,
     make_bar_chart,
@@ -33,6 +35,9 @@ if TYPE_CHECKING:
 __all__ = ['DevicePanel']
 
 
+HEAVY_BOX = str.maketrans('─│├┤┬┴┼═╒╕╘╛╞╡╪╧', '━┃┣┫┳┻╋━┏┓┗┛┣┫╋┻')
+
+
 class DevicePanel(BasePanel):  # pylint: disable=too-many-instance-attributes
     NAME: ClassVar[str] = 'device'
     SNAPSHOT_INTERVAL: ClassVar[float] = 0.5
@@ -43,11 +48,13 @@ class DevicePanel(BasePanel):  # pylint: disable=too-many-instance-attributes
         compact: bool,
         win: curses.window | None,
         root: TUI,
+        cyber_ops: bool = False,
     ) -> None:
         super().__init__(win, root)
 
         self.devices: list[Device] = devices
         self.device_count: int = len(self.devices)
+        self.cyber_ops: bool = cyber_ops
 
         self.all_devices: list[Device | MigDevice] = []
         self.leaf_devices: list[Device | MigDevice] = []
@@ -220,15 +227,33 @@ class DevicePanel(BasePanel):  # pylint: disable=too-many-instance-attributes
             self.take_snapshots()
             time.sleep(self.SNAPSHOT_INTERVAL)
 
+    def threat_level(self) -> ThreatLevel:
+        levels = [
+            calculate_threat_level(
+                None if snap.temperature is NA else snap.temperature,
+                None if snap.gpu_utilization is NA else snap.gpu_utilization,
+                None if snap.memory_percent is NA else snap.memory_percent,
+            )
+            for snap in self.snapshots
+        ]
+        return max(levels, default=ThreatLevel.NOMINAL)
+
     def header_lines(self, compact: bool | None = None) -> list[str]:
         if compact is None:
             compact = self.compact
 
-        version_infos = [
-            'NVITOP {}'.format(__version__.partition('+')[0]),
-            f'Driver Version: {self.driver_version}',
-            f'CUDA Driver Version: {self.cuda_driver_version}',
-        ]
+        if self.cyber_ops:
+            version_infos = [
+                'WORKSTATION GUARDIAN // CYBER-OPS',
+                f'Driver: {self.driver_version}',
+                f'THREAT: {self.threat_level().name}',
+            ]
+        else:
+            version_infos = [
+                'NVITOP {}'.format(__version__.partition('+')[0]),
+                f'Driver Version: {self.driver_version}',
+                f'CUDA Driver Version: {self.cuda_driver_version}',
+            ]
         if sum(len(v) for v in version_infos) % 2 == 0:
             version_infos[0] += ' '
         version_seps = ' ' * max(2, (75 - sum(len(v) for v in version_infos)) // 2)
@@ -267,6 +292,8 @@ class DevicePanel(BasePanel):  # pylint: disable=too-many-instance-attributes
                     '╘═════════════════════════════════════════════════════════════════════════════╛',
                 ),
             )
+        if self.cyber_ops:
+            header = [line.translate(HEAVY_BOX) for line in header]
         return header
 
     def frame_lines(self, compact: bool | None = None) -> list[str]:
@@ -305,6 +332,8 @@ class DevicePanel(BasePanel):  # pylint: disable=too-many-instance-attributes
                 )
                 frame[-1] = frame[-1][:-1] + '╧' + '═' * (remaining_width - 1) + '╛'
 
+        if self.cyber_ops:
+            frame = [line.translate(HEAVY_BOX) for line in frame]
         return frame
 
     def poke(self) -> None:
@@ -328,6 +357,19 @@ class DevicePanel(BasePanel):  # pylint: disable=too-many-instance-attributes
                 self.addstr(y, self.x, line)
 
         self.addstr(self.y, self.x, cut_string(time.strftime('%a %b %d %H:%M:%S %Y'), maxlen=32))
+
+        if self.cyber_ops:
+            status_line = self.header_lines()[1]
+            self.addstr(self.y + 2, self.x, status_line)
+            self.color_at(self.y + 2, self.x + 2, width=33, fg='green', attr='bold')
+            threat_x = status_line.index('THREAT:')
+            self.color_at(
+                self.y + 2,
+                self.x + threat_x,
+                width=len(status_line.rstrip(' ┃')) - threat_x,
+                fg=self.threat_level().color(),
+                attr='bold',
+            )
 
         formats = self.formats_compact if self.compact else self.formats_full
 

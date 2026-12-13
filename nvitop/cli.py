@@ -140,6 +140,16 @@ def parse_arguments() -> argparse.Namespace:
             'Set variable `NVITOP_MONITOR_MODE="light"` on light terminals for convenience.'
         ),
     )
+    coloring.add_argument(
+        '--cyber',
+        dest='cyber',
+        action='store_true',
+        help=(
+            'Enable WORKSTATION GUARDIAN // CYBER-OPS EDITION theme.\n'
+            'Provides SOC-style dark theme with tactical colors and threat-level monitoring.\n'
+            'Set variable `NVITOP_MONITOR_MODE="cyber"` for convenience.'
+        ),
+    )
     gpu_thresholds = Device.GPU_UTILIZATION_THRESHOLDS
     coloring.add_argument(
         '--gpu-util-thresh',
@@ -245,6 +255,8 @@ def parse_arguments() -> argparse.Namespace:
         args.colorful = 'colorful' in NVITOP_MONITOR_MODE and 'plain' not in NVITOP_MONITOR_MODE
     if not args.light:
         args.light = 'light' in NVITOP_MONITOR_MODE and 'dark' not in NVITOP_MONITOR_MODE
+    if not getattr(args, 'cyber', False):
+        args.cyber = 'cyber' in NVITOP_MONITOR_MODE and 'plain' not in NVITOP_MONITOR_MODE
     if not args.readonly:
         args.readonly = 'readonly' in NVITOP_MONITOR_MODE
     if args.user is not None and len(args.user) == 0:
@@ -370,6 +382,7 @@ def main() -> int:
                     interval=args.interval,
                     readonly=args.readonly,
                     win=win,
+                    cyber_ops=args.cyber,
                 )
                 tui.loop()
         except curses.error as ex:
@@ -378,7 +391,7 @@ def main() -> int:
             messages.append(f'ERROR: Failed to initialize `curses` ({ex})')
 
     if tui is None:
-        tui = TUI(devices, filters, no_unicode=args.no_unicode, readonly=args.readonly)
+        tui = TUI(devices, filters, no_unicode=args.no_unicode, readonly=args.readonly, cyber_ops=args.cyber)
         if not sys.stdout.isatty():
             parent = HostProcess().parent()
             if parent is not None:
