@@ -79,7 +79,7 @@ or press its number. Above the tabs, a status strip shows at a glance whether RO
 running and how many Python environments have something running; click it to jump to the details.
 
 **1 Overview:** segmented bars for each GPU (core load, VRAM, temperature, power, fan), each in its
-own colour (temperature is orange to red), with a two-minute
+own color (temperature is orange to red), with a two-minute
 history graph, bars for host CPU and RAM, and the active process sentinel.
 
 ![The Overview tab](assets/guardian-overview.png)

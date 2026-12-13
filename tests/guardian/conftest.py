@@ -1,12 +1,17 @@
+"""Shared fixtures for the Workstation Guardian tests."""
+
+# pylint: disable=missing-function-docstring
+
 import contextlib
 import os
 import sys
 
 import pytest
 
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-import guardian_probe as probe  # noqa: E402
+import guardian_probe as probe  # pylint: disable=wrong-import-position
 
 
 class FakeProc:
@@ -38,6 +43,8 @@ class FakeProc:
 
 @pytest.fixture
 def make_info():
+    # pylint: disable-next=too-many-arguments,too-many-positional-arguments
     def make(name, cmdline, environ=None, exe='', pid=1000, started=1.0):
         return probe.ProcInfo(pid, name, list(cmdline), started, FakeProc(environ, exe))
+
     return make

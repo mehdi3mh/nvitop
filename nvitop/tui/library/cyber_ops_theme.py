@@ -10,17 +10,13 @@ and SOC-style visual language.
 from __future__ import annotations
 
 import enum
-from typing import TYPE_CHECKING, Literal
-
-
-if TYPE_CHECKING:
-    pass
+from typing import Literal
 
 
 __all__ = [
     'CyberOpsLoadingIntensity',
-    'ThreatLevel',
     'CyberOpsTheme',
+    'ThreatLevel',
     'calculate_threat_level',
 ]
 

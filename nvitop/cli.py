@@ -391,7 +391,13 @@ def main() -> int:
             messages.append(f'ERROR: Failed to initialize `curses` ({ex})')
 
     if tui is None:
-        tui = TUI(devices, filters, no_unicode=args.no_unicode, readonly=args.readonly, cyber_ops=args.cyber)
+        tui = TUI(
+            devices,
+            filters,
+            no_unicode=args.no_unicode,
+            readonly=args.readonly,
+            cyber_ops=args.cyber,
+        )
         if not sys.stdout.isatty():
             parent = HostProcess().parent()
             if parent is not None:

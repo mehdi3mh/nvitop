@@ -1,11 +1,14 @@
 """Discovery for Workstation Guardian: Python environments, their packages, and the ROS / Gazebo
-stack. No Tk here, so every function can be run and tested from a plain shell."""
+stack. No Tk here, so every function can be run and tested from a plain shell.
+"""
+
+# pylint: disable=missing-function-docstring,missing-class-docstring
+# pylint: disable=too-many-instance-attributes,too-many-locals
 
 from __future__ import annotations
 
 import dataclasses
 import glob
-import json
 import os
 import re
 import subprocess
@@ -15,11 +18,25 @@ from importlib import metadata
 
 import psutil
 
+
 HOME = os.path.expanduser('~')
 CONDA_ROOTS = ('miniconda3', 'anaconda3', 'miniforge3', 'mambaforge', 'micromamba')
 SKIP_DIRS = {
-    'node_modules', '.git', '.cache', '__pycache__', 'site-packages', 'dist-packages', 'snap',
-    '.npm', '.cargo', '.rustup', '.mozilla', '.config', '.vscode', '.vscode-server', 'Trash',
+    'node_modules',
+    '.git',
+    '.cache',
+    '__pycache__',
+    'site-packages',
+    'dist-packages',
+    'snap',
+    '.npm',
+    '.cargo',
+    '.rustup',
+    '.mozilla',
+    '.config',
+    '.vscode',
+    '.vscode-server',
+    'Trash',
     *CONDA_ROOTS,
 }
 WALK_DEPTH = 6
@@ -27,10 +44,10 @@ WALK_DEPTH = 6
 
 @dataclasses.dataclass
 class PyEnv:
-    kind: str            # system | conda | venv | uv-tool | pipx | pyenv | ros
+    kind: str  # system | conda | venv | uv-tool | pipx | pyenv | ros
     name: str
     prefix: str
-    python: str          # interpreter path
+    python: str  # interpreter path
     version: str = '?'
     site_dirs: list = dataclasses.field(default_factory=list)
 
@@ -43,15 +60,21 @@ class PyEnv:
 class Package:
     name: str
     version: str
-    source: str          # pip | conda | ros | system
+    source: str  # pip | conda | ros | system
 
 
 # ---- environment discovery -----------------------------------------------------------------
 
+
 def _python_version(python):
     try:
-        out = subprocess.run([python, '-c', 'import platform; print(platform.python_version())'],
-                             capture_output=True, text=True, timeout=3)
+        out = subprocess.run(
+            [python, '-c', 'import platform; print(platform.python_version())'],
+            capture_output=True,
+            check=False,
+            text=True,
+            timeout=3,
+        )
         return out.stdout.strip() or '?'
     except (OSError, subprocess.SubprocessError):
         return '?'
@@ -70,14 +93,24 @@ def _system_envs():
         if real in seen:
             continue
         seen.add(real)
-        minor = os.path.basename(python)[len('python'):]
+        minor = os.path.basename(python)[len('python') :]
         prefix = os.path.dirname(os.path.dirname(python))
-        site = [f'{HOME}/.local/lib/python{minor}/site-packages',
-                f'/usr/local/lib/python{minor}/dist-packages',
-                f'/usr/lib/python{minor}/dist-packages',
-                '/usr/lib/python3/dist-packages']
-        envs.append(PyEnv('system', f'python{minor}', prefix, python,
-                          _python_version(python), [d for d in site if os.path.isdir(d)]))
+        site = [
+            f'{HOME}/.local/lib/python{minor}/site-packages',
+            f'/usr/local/lib/python{minor}/dist-packages',
+            f'/usr/lib/python{minor}/dist-packages',
+            '/usr/lib/python3/dist-packages',
+        ]
+        envs.append(
+            PyEnv(
+                'system',
+                f'python{minor}',
+                prefix,
+                python,
+                _python_version(python),
+                [d for d in site if os.path.isdir(d)],
+            ),
+        )
     return envs
 
 
@@ -112,8 +145,16 @@ def _conda_envs():
             name = f'base ({os.path.basename(prefix)})'
         else:
             name = f'{os.path.basename(parent)}/{os.path.basename(prefix)}'
-        envs.append(PyEnv('conda', name, prefix, os.path.join(prefix, 'bin', 'python'),
-                          _conda_version(prefix), _lib_site_dirs(prefix)))
+        envs.append(
+            PyEnv(
+                'conda',
+                name,
+                prefix,
+                os.path.join(prefix, 'bin', 'python'),
+                _conda_version(prefix),
+                _lib_site_dirs(prefix),
+            ),
+        )
     return envs
 
 
@@ -130,7 +171,7 @@ def _read_pyvenv_cfg(path):
 def _walk_for_venvs(top, depth):
     found = []
     for dirpath, dirnames, filenames in os.walk(top):
-        level = dirpath[len(top):].count(os.sep)
+        level = dirpath[len(top) :].count(os.sep)
         if 'pyvenv.cfg' in filenames:
             found.append(dirpath)
             dirnames[:] = []
@@ -167,8 +208,16 @@ def _venvs():
     for prefix in sorted(set(prefixes)):
         cfg = _read_pyvenv_cfg(os.path.join(prefix, 'pyvenv.cfg'))
         version = cfg.get('version') or cfg.get('version_info') or '?'
-        envs.append(PyEnv(_venv_kind(prefix), _venv_name(prefix), prefix,
-                          os.path.join(prefix, 'bin', 'python'), version, _lib_site_dirs(prefix)))
+        envs.append(
+            PyEnv(
+                _venv_kind(prefix),
+                _venv_name(prefix),
+                prefix,
+                os.path.join(prefix, 'bin', 'python'),
+                version,
+                _lib_site_dirs(prefix),
+            ),
+        )
     return envs
 
 
@@ -176,37 +225,60 @@ def _pyenv_envs():
     envs = []
     for prefix in sorted(glob.glob(os.path.join(HOME, '.pyenv', 'versions', '*'))):
         name = os.path.basename(prefix)
-        envs.append(PyEnv('pyenv', name, prefix, os.path.join(prefix, 'bin', 'python'),
-                          name if re.match(r'\d', name) else '?', _lib_site_dirs(prefix)))
+        envs.append(
+            PyEnv(
+                'pyenv',
+                name,
+                prefix,
+                os.path.join(prefix, 'bin', 'python'),
+                name if re.match(r'\d', name) else '?',
+                _lib_site_dirs(prefix),
+            ),
+        )
     return envs
 
 
 def _ros_envs():
     envs = []
     for distro_dir in sorted(glob.glob('/opt/ros/*')):
-        site = sorted(glob.glob(os.path.join(distro_dir, 'lib', 'python3*', 'site-packages'))
-                      + glob.glob(os.path.join(distro_dir, 'local', 'lib', 'python3*',
-                                               'dist-packages')))
+        site = sorted(
+            glob.glob(os.path.join(distro_dir, 'lib', 'python3*', 'site-packages'))
+            + glob.glob(os.path.join(distro_dir, 'local', 'lib', 'python3*', 'dist-packages')),
+        )
         if not site:
             continue
-        minor = re.search(r'python(3\.\d+)', site[0]).group(1)
+        found = re.search(r'python(3\.\d+)', site[0])
+        if found is None:
+            continue
+        minor = found.group(1)
         python = f'/usr/bin/python{minor}'
-        envs.append(PyEnv('ros', f'ROS 2 {os.path.basename(distro_dir)}', distro_dir, python,
-                          _python_version(python) if os.path.exists(python) else minor, site))
+        envs.append(
+            PyEnv(
+                'ros',
+                f'ROS 2 {os.path.basename(distro_dir)}',
+                distro_dir,
+                python,
+                _python_version(python) if os.path.exists(python) else minor,
+                site,
+            ),
+        )
     return envs
 
 
 def discover_envs():
     """Every Python environment found on this machine. Takes about a second (walks $HOME)."""
     envs = _system_envs() + _conda_envs() + _ros_envs() + _pyenv_envs() + _venvs()
-    unique = {}
+    unique: dict[tuple[str, str, str], PyEnv] = {}
     for env in envs:
-        unique.setdefault((env.kind, os.path.realpath(env.prefix), os.path.realpath(env.python)),
-                          env)
+        unique.setdefault(
+            (env.kind, os.path.realpath(env.prefix), os.path.realpath(env.python)),
+            env,
+        )
     return list(unique.values())
 
 
 # ---- packages ------------------------------------------------------------------------------
+
 
 def _conda_packages(prefix):
     pkgs = {}
@@ -246,7 +318,7 @@ def list_packages(env: PyEnv):
 
 _procs: dict[tuple, psutil.Process] = {}
 _cmdlines: dict[tuple, list] = {}
-_envs_of: dict[tuple, object] = {}
+_envs_of: dict[tuple, tuple[list, PyEnv | None]] = {}
 CMDLINE_SETTLE = 10.0  # seconds; programs such as gz rewrite their title just after starting
 
 
@@ -306,7 +378,8 @@ def _cmdline(proc):
 def snapshot_processes():
     """A cheap pass over all processes (name, argv, start time). Process objects are kept between
     calls so that CPU% of the processes later enriched is measured since the previous scan.
-    argv is read once per process (again while it is young), since it rarely changes."""
+    argv is read once per process (again while it is young), since it rarely changes.
+    """
     seen, infos, now = set(), [], time.time()
     for proc in psutil.process_iter(['pid', 'name', 'create_time']):
         key = (proc.info['pid'], proc.info['create_time'])
@@ -329,8 +402,9 @@ def _is_python(info):
 
 def env_for_process(info, envs):
     """The environment a Python process runs in: VIRTUAL_ENV / CONDA_PREFIX first, then the
-    interpreter path it was started with (a venv's bin/python resolves to the base interpreter,
-    so argv[0] is checked before the real executable)."""
+    interpreter path it was started with (bin/python in a venv resolves to the base interpreter,
+    so argv[0] is checked before the real executable).
+    """
     environ = _environ(info.proc)
     candidates = [environ.get('VIRTUAL_ENV'), environ.get('CONDA_PREFIX')]
     if info.cmdline and os.path.isabs(info.cmdline[0]):
@@ -349,8 +423,9 @@ def env_for_process(info, envs):
 
 def python_processes_by_env(infos, envs):
     """Python processes grouped by environment key. A process's environment cannot change, so it
-    is looked up once per process (and again when the list of environments changes)."""
-    result = {}
+    is looked up once per process (and again when the list of environments changes).
+    """
+    result: dict[str, list[ProcInfo]] = {}
     for info in infos:
         if not _is_python(info):
             continue
@@ -366,9 +441,11 @@ def python_processes_by_env(infos, envs):
 
 # ---- ROS 2 and Gazebo ----------------------------------------------------------------------
 
+
 def _package_xml_version(path):
     try:
-        return ET.parse(path).getroot().findtext('version') or '-'
+        # package.xml files under /opt/ros come from the ROS distribution's own packages.
+        return ET.parse(path).getroot().findtext('version') or '-'  # noqa: S314
     except (OSError, ET.ParseError):
         return '-'
 
@@ -381,41 +458,72 @@ def ros_installs():
             continue
         name = os.path.basename(distro_dir)
         py = sorted(glob.glob(os.path.join(distro_dir, 'lib', 'python3*')))
-        distros.append({
-            'distro': name,
-            'rclcpp': _package_xml_version(os.path.join(share, 'rclcpp', 'package.xml')),
-            'rclpy': _package_xml_version(os.path.join(share, 'rclpy', 'package.xml')),
-            'packages': len([d for d in os.listdir(share)
-                             if os.path.isfile(os.path.join(share, d, 'package.xml'))]),
-            'python': os.path.basename(py[0]) if py else '-',
-            'gz_bridge': os.path.isdir(os.path.join(share, 'ros_gz_bridge')),
-        })
+        distros.append(
+            {
+                'distro': name,
+                'rclcpp': _package_xml_version(os.path.join(share, 'rclcpp', 'package.xml')),
+                'rclpy': _package_xml_version(os.path.join(share, 'rclpy', 'package.xml')),
+                'packages': len(
+                    [
+                        d
+                        for d in os.listdir(share)
+                        if os.path.isfile(os.path.join(share, d, 'package.xml'))
+                    ],
+                ),
+                'python': os.path.basename(py[0]) if py else '-',
+                'gz_bridge': os.path.isdir(os.path.join(share, 'ros_gz_bridge')),
+            },
+        )
     return distros
 
 
-GZ_RELEASES = {'5': 'Citadel', '6': 'Fortress', '7': 'Garden', '8': 'Harmonic', '9': 'Ionic',
-               '10': 'Jetty'}
+GZ_RELEASES = {
+    '5': 'Citadel',
+    '6': 'Fortress',
+    '7': 'Garden',
+    '8': 'Harmonic',
+    '9': 'Ionic',
+    '10': 'Jetty',
+}
 
 
 def gazebo_installs():
     try:
         out = subprocess.run(
-            ['dpkg-query', '-W', '-f', '${Package}\t${Version}\t${db:Status-Status}\n',
-             'libgz-sim*', 'libignition-gazebo*', 'libgazebo*', 'gazebo*'],
-            capture_output=True, text=True, timeout=5).stdout
+            [
+                'dpkg-query',
+                '-W',
+                '-f',
+                '${Package}\t${Version}\t${db:Status-Status}\n',
+                'libgz-sim*',
+                'libignition-gazebo*',
+                'libgazebo*',
+                'gazebo*',
+            ],
+            capture_output=True,
+            check=False,
+            text=True,
+            timeout=5,
+        ).stdout
     except (OSError, subprocess.SubprocessError):
         return []
     installs = []
     for line in out.splitlines():
-        pkg, version, status = (line.split('\t') + ['', ''])[:3]
+        pkg, version, status = [*line.split('\t'), '', ''][:3]
         if status != 'installed' or pkg.endswith(('-dev', '-plugins', '-doc', '-dbg', '-common')):
             continue
         if m := re.fullmatch(r'libgz-sim(\d+)(:.*)?', pkg):
-            installs.append({'product': f'Gazebo {GZ_RELEASES.get(m.group(1), "")} (gz-sim '
-                                        f'{m.group(1)})', 'package': pkg, 'version': version})
+            installs.append(
+                {
+                    'product': f'Gazebo {GZ_RELEASES.get(m.group(1), "")} (gz-sim {m.group(1)})',
+                    'package': pkg,
+                    'version': version,
+                },
+            )
         elif m := re.fullmatch(r'libignition-gazebo(\d+)(:.*)?', pkg):
-            installs.append({'product': f'Ignition Gazebo {m.group(1)}', 'package': pkg,
-                             'version': version})
+            installs.append(
+                {'product': f'Ignition Gazebo {m.group(1)}', 'package': pkg, 'version': version},
+            )
         elif re.fullmatch(r'(lib)?gazebo\d+(:.*)?', pkg):
             installs.append({'product': 'Gazebo Classic', 'package': pkg, 'version': version})
     return installs
@@ -423,8 +531,13 @@ def gazebo_installs():
 
 _ROS_PATH = re.compile(r'/opt/ros/([a-z]+)/')
 _WORLD = re.compile(r'\.(sdf|world)$')
-_ROS_ENV_KEYS = ('ROS_DISTRO', 'ROS_DOMAIN_ID', 'RMW_IMPLEMENTATION', 'ROS_LOCALHOST_ONLY',
-                 'ROS_AUTOMATIC_DISCOVERY_RANGE')
+_ROS_ENV_KEYS = (
+    'ROS_DISTRO',
+    'ROS_DOMAIN_ID',
+    'RMW_IMPLEMENTATION',
+    'ROS_LOCALHOST_ONLY',
+    'ROS_AUTOMATIC_DISCOVERY_RANGE',
+)
 _GZ_ENV_KEYS = ('GZ_VERSION', 'GZ_PARTITION', 'GZ_SIM_RESOURCE_PATH', 'IGN_GAZEBO_RESOURCE_PATH')
 _SHELLS = {'bash', 'sh', 'dash', 'zsh', 'fish', 'tmux', 'screen', 'sudo', 'timeout', 'watch'}
 
@@ -453,7 +566,7 @@ def _gazebo_role(info, args):
 
 
 def _after(args, word, count=2):
-    return ' '.join(args[args.index(word) + 1:][:count]) if word in args else ''
+    return ' '.join(args[args.index(word) + 1 :][:count]) if word in args else ''
 
 
 def robotics_status(infos):
@@ -465,10 +578,18 @@ def robotics_status(infos):
         args = _args(info)
         role = _gazebo_role(info, args)
         joined = ' '.join(args)
-        ros_cli = bool(args) and len(args) > 1 and os.path.basename(args[1] if _is_python(info)
-                                                                    else args[0]) == 'ros2'
-        is_ros = ('--ros-args' in args or '/opt/ros/' in (args[0] if args else '') or ros_cli
-                  or info.name == '_ros2_daemon' or '_ros2_daemon' in joined)
+        ros_cli = (
+            bool(args)
+            and len(args) > 1
+            and os.path.basename(args[1] if _is_python(info) else args[0]) == 'ros2'
+        )
+        is_ros = (
+            '--ros-args' in args
+            or '/opt/ros/' in (args[0] if args else '')
+            or ros_cli
+            or info.name == '_ros2_daemon'
+            or '_ros2_daemon' in joined
+        )
         if role is None and not is_ros:
             continue
 
@@ -476,8 +597,11 @@ def robotics_status(infos):
         environ = _environ(info.proc)
         m = _ROS_PATH.search(joined + ' ' + info.exe)
         distro = environ.get('ROS_DISTRO') or (m.group(1) if m else '')
-        entry = {'info': info, 'distro': distro,
-                 'env': {k: environ[k] for k in _ROS_ENV_KEYS + _GZ_ENV_KEYS if k in environ}}
+        entry = {
+            'info': info,
+            'distro': distro,
+            'env': {k: environ[k] for k in _ROS_ENV_KEYS + _GZ_ENV_KEYS if k in environ},
+        }
 
         if role is not None:
             world = next((a for a in args if _WORLD.search(a)), '')

@@ -1,9 +1,14 @@
+"""Tests for guardian_probe: argv handling, ROS 2 / Gazebo detection and environments."""
+
+# pylint: disable=protected-access,missing-function-docstring
+
 import os
 
 import guardian_probe as probe
 
 
 # ---- argv and process kinds ----------------------------------------------------------------
+
 
 def test_args_resplits_a_rewritten_title(make_info):
     info = make_info('ruby', ['gz sim -s -r empty.sdf'])
@@ -37,13 +42,26 @@ def test_gazebo_roles(make_info):
 
 # ---- ROS 2 and Gazebo ----------------------------------------------------------------------
 
+
 def test_robotics_status_finds_nodes_and_gazebo(make_info):
-    ros_env = {'ROS_DISTRO': 'jazzy', 'ROS_DOMAIN_ID': '7', 'RMW_IMPLEMENTATION': 'rmw_fastrtps_cpp'}
+    ros_env = {
+        'ROS_DISTRO': 'jazzy',
+        'ROS_DOMAIN_ID': '7',
+        'RMW_IMPLEMENTATION': 'rmw_fastrtps_cpp',
+    }
     infos = [
-        make_info('python3', ['/usr/bin/python3', '/opt/ros/jazzy/bin/ros2', 'run',
-                              'demo_nodes_cpp', 'talker'], ros_env, pid=1),
-        make_info('talker', ['/opt/ros/jazzy/lib/demo_nodes_cpp/talker', '--ros-args',
-                             '-r', '__node:=chatter_pub'], ros_env, pid=2),
+        make_info(
+            'python3',
+            ['/usr/bin/python3', '/opt/ros/jazzy/bin/ros2', 'run', 'demo_nodes_cpp', 'talker'],
+            ros_env,
+            pid=1,
+        ),
+        make_info(
+            'talker',
+            ['/opt/ros/jazzy/lib/demo_nodes_cpp/talker', '--ros-args', '-r', '__node:=chatter_pub'],
+            ros_env,
+            pid=2,
+        ),
         make_info('ruby', ['gz sim -s -r empty.sdf'], {'GZ_VERSION': '8'}, pid=3),
         # A shell whose command line mentions gz must not count as Gazebo.
         make_info('bash', ['bash', '-c', 'gz sim -s -r empty.sdf'], pid=4),
@@ -53,10 +71,16 @@ def test_robotics_status_finds_nodes_and_gazebo(make_info):
 
     by_pid = {n['info'].pid: n for n in nodes}
     assert set(by_pid) == {1, 2}
-    assert (by_pid[1]['kind'], by_pid[1]['package'], by_pid[1]['node']) == \
-        ('run', 'demo_nodes_cpp', 'demo_nodes_cpp talker')
-    assert (by_pid[2]['kind'], by_pid[2]['package'], by_pid[2]['node']) == \
-        ('node', 'demo_nodes_cpp', 'chatter_pub')
+    assert (by_pid[1]['kind'], by_pid[1]['package'], by_pid[1]['node']) == (
+        'run',
+        'demo_nodes_cpp',
+        'demo_nodes_cpp talker',
+    )
+    assert (by_pid[2]['kind'], by_pid[2]['package'], by_pid[2]['node']) == (
+        'node',
+        'demo_nodes_cpp',
+        'chatter_pub',
+    )
     assert by_pid[2]['distro'] == 'jazzy'
     assert by_pid[2]['env']['ROS_DOMAIN_ID'] == '7'
 
@@ -71,6 +95,7 @@ def test_robotics_status_distro_from_path_without_env(make_info):
 
 
 # ---- environments --------------------------------------------------------------------------
+
 
 def _make_venv(root, python='3.12', packages=(('requests', '2.32.0'),)):
     site = root / 'lib' / f'python{python}' / 'site-packages'
@@ -128,8 +153,14 @@ def test_list_packages_prefers_conda_metadata(tmp_path):
         dist = site / f'{name}-{version}.dist-info'
         dist.mkdir()
         (dist / 'METADATA').write_text(f'Metadata-Version: 2.1\nName: {name}\nVersion: {version}\n')
-    env = probe.PyEnv('conda', 'env', str(prefix), str(prefix / 'bin' / 'python'), '3.11.5',
-                      [str(site)])
+    env = probe.PyEnv(
+        'conda',
+        'env',
+        str(prefix),
+        str(prefix / 'bin' / 'python'),
+        '3.11.5',
+        [str(site)],
+    )
     pkgs = {p.name.lower(): p for p in probe.list_packages(env)}
     assert pkgs['numpy'].source == 'conda'
     assert (pkgs['torch'].version, pkgs['torch'].source) == ('2.5.1', 'pip')
@@ -138,11 +169,20 @@ def test_list_packages_prefers_conda_metadata(tmp_path):
 
 # ---- processes and environments ------------------------------------------------------------
 
+
 def _envs(tmp_path):
-    venv = probe.PyEnv('venv', 'proj/.venv', str(tmp_path / 'proj' / '.venv'),
-                       str(tmp_path / 'proj' / '.venv' / 'bin' / 'python'))
-    conda = probe.PyEnv('conda', 'ml', str(tmp_path / 'conda' / 'envs' / 'ml'),
-                        str(tmp_path / 'conda' / 'envs' / 'ml' / 'bin' / 'python'))
+    venv = probe.PyEnv(
+        'venv',
+        'proj/.venv',
+        str(tmp_path / 'proj' / '.venv'),
+        str(tmp_path / 'proj' / '.venv' / 'bin' / 'python'),
+    )
+    conda = probe.PyEnv(
+        'conda',
+        'ml',
+        str(tmp_path / 'conda' / 'envs' / 'ml'),
+        str(tmp_path / 'conda' / 'envs' / 'ml' / 'bin' / 'python'),
+    )
     system = probe.PyEnv('system', 'python3', '/usr', os.path.realpath('/usr/bin/python3'))
     return venv, conda, system
 
@@ -150,20 +190,21 @@ def _envs(tmp_path):
 def test_env_for_process_order(tmp_path, make_info):
     venv, conda, system = _envs(tmp_path)
     envs = [system, venv, conda]
-    enriched = make_info
-    make_info = lambda *a, **k: enriched(*a, **k).enrich()  # noqa: E731 -- as the app calls it
+
+    def info_for(*args, **kwargs):  # enriched, as the app calls it
+        return make_info(*args, **kwargs).enrich()
 
     # VIRTUAL_ENV wins over the interpreter path.
-    info = make_info('python', ['/usr/bin/python3', 'x.py'], {'VIRTUAL_ENV': venv.prefix})
+    info = info_for('python', ['/usr/bin/python3', 'x.py'], {'VIRTUAL_ENV': venv.prefix})
     assert probe.env_for_process(info, envs) is venv
     # argv[0] inside an environment, even though the real executable is the base interpreter.
-    info = make_info('python', [conda.python, 'train.py'], exe='/usr/bin/python3.11')
+    info = info_for('python', [conda.python, 'train.py'], exe='/usr/bin/python3.11')
     assert probe.env_for_process(info, envs) is conda
     # The system interpreter, matched by its real path.
-    info = make_info('python3', ['python3', 'x.py'], exe=os.path.realpath('/usr/bin/python3'))
+    info = info_for('python3', ['python3', 'x.py'], exe=os.path.realpath('/usr/bin/python3'))
     assert probe.env_for_process(info, envs) is system
     # Unknown interpreter.
-    info = make_info('python3', ['python3'], exe='/somewhere/else/python3')
+    info = info_for('python3', ['python3'], exe='/somewhere/else/python3')
     assert probe.env_for_process(info, envs) is None
 
 

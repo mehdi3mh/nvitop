@@ -47,7 +47,8 @@ repos:
       - id: mypy
         exclude: |
           (?x)(
-            ^nvitop-exporter/setup.py$
+            ^nvitop-exporter/setup.py$|
+            ^tests/
           )
   - repo: local
     hooks:

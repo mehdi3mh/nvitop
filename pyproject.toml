@@ -98,6 +98,12 @@ warn_unused_configs = true
 warn_unused_ignores = true
 no_site_packages = true
 
+[[tool.mypy.overrides]]
+# Workstation Guardian is an untyped Tk app; check the bodies, not the missing annotations.
+module = ["guardian_tk", "guardian_probe", "guardian_alerts"]
+disallow_untyped_defs = false
+disallow_incomplete_defs = false
+
 [tool.pylint]
 main.py-version = "3.8"
 main.ignore-paths = ['^tests/$', '^(third|3rd)[_\-]?party/$']
@@ -217,6 +223,19 @@ ignore = [
 "docs/source/conf.py" = [
     "D",       # pydocstyle
     "INP001",  # flake8-no-pep420
+]
+# Workstation Guardian: a standalone Tk app and its tests, not part of the typed nvitop API.
+"guardian_*.py" = [
+    "ANN",     # flake8-annotations
+    "D",       # pydocstyle
+    "S603",    # subprocess without shell, with fixed argv (notify-send, dpkg-query, python -c)
+    "S607",    # programs found on PATH on purpose
+]
+"tests/guardian/*.py" = [
+    "ANN",     # flake8-annotations
+    "D",       # pydocstyle
+    "INP001",  # flake8-no-pep420 (pytest rootdir-relative test folder)
+    "S101",    # assert is how pytest checks
 ]
 
 [tool.ruff.lint.isort]

@@ -1,5 +1,8 @@
 """Desktop notifications for Workstation Guardian: a hot GPU, full VRAM, or a Gazebo simulation
-that stops. No Tk here; the window feeds readings in and the notifier is swappable for tests."""
+that stops. No Tk here; the window feeds readings in and the notifier is swappable for tests.
+"""
+
+# pylint: disable=missing-function-docstring,missing-class-docstring
 
 from __future__ import annotations
 
@@ -10,6 +13,7 @@ import shutil
 import subprocess
 import time
 
+
 APP_NAME = 'Workstation Guardian'
 ICON = 'workstation-guardian'
 
@@ -17,7 +21,8 @@ ICON = 'workstation-guardian'
 @functools.cache
 def desktop_entry():
     """The installed desktop entry, so the notification shows the app's name and icon:
-    workstation-guardian from the .deb, or guardian from a checkout set up by hand."""
+    workstation-guardian from the .deb, or guardian from a checkout set up by hand.
+    """
     dirs = [os.path.expanduser('~/.local/share')]
     dirs += os.environ.get('XDG_DATA_DIRS', '/usr/local/share:/usr/share').split(':')
     for entry in ('workstation-guardian', 'guardian'):
@@ -33,8 +38,11 @@ def notify_send(title, body, urgency='normal'):
         return
     hints = ['-h', f'string:desktop-entry:{desktop_entry()}'] if desktop_entry() else []
     try:
-        subprocess.Popen([exe, '-a', APP_NAME, '-i', ICON, '-u', urgency, *hints, title, body],  # noqa: S603
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.Popen(  # pylint: disable=consider-using-with  # fire and forget
+            [exe, '-a', APP_NAME, '-i', ICON, '-u', urgency, *hints, title, body],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
     except OSError:
         pass
 
@@ -42,7 +50,8 @@ def notify_send(title, body, urgency='normal'):
 @dataclasses.dataclass
 class Threshold:
     """Fires once when a reading reaches `on`, and re-arms only after it falls below `off`, so a
-    reading hovering around the limit does not raise a notification on every refresh."""
+    reading hovering around the limit does not raise a notification on every refresh.
+    """
 
     on: float
     off: float
@@ -58,29 +67,42 @@ class Threshold:
 
 
 class Alerts:
-    TEMP_ON, TEMP_OFF = 85.0, 80.0    # °C
-    VRAM_ON, VRAM_OFF = 95.0, 90.0    # % of total
-    GAZEBO_MIN_UPTIME = 10.0          # s; ignore Gazebo runs shorter than this
+    TEMP_ON, TEMP_OFF = 85.0, 80.0  # °C
+    VRAM_ON, VRAM_OFF = 95.0, 90.0  # % of total
+    GAZEBO_MIN_UPTIME = 10.0  # s; ignore Gazebo runs shorter than this
 
     def __init__(self, notify=notify_send, clock=time.time):
         self.notify = notify
         self.clock = clock
         self.enabled = True
-        self.gpu = {}                 # index -> {'temp': Threshold, 'vram': Threshold}
-        self.gazebo = None            # pid -> (role, world, started); None until the first scan
+        self.gpu = {}  # index -> {'temp': Threshold, 'vram': Threshold}
+        self.gazebo = None  # pid -> (role, world, started); None until the first scan
 
     def check_gpu(self, index, name, temp, vram_percent):
-        limits = self.gpu.setdefault(index, {'temp': Threshold(self.TEMP_ON, self.TEMP_OFF),
-                                             'vram': Threshold(self.VRAM_ON, self.VRAM_OFF)})
+        limits = self.gpu.setdefault(
+            index,
+            {
+                'temp': Threshold(self.TEMP_ON, self.TEMP_OFF),
+                'vram': Threshold(self.VRAM_ON, self.VRAM_OFF),
+            },
+        )
         fired = []
         if limits['temp'].update(temp):
-            fired.append((f'GPU {index} is running hot: {temp:.0f} °C',
-                          f'{name} reached {temp:.0f} °C (alert at {self.TEMP_ON:.0f} °C).',
-                          'critical'))
+            fired.append(
+                (
+                    f'GPU {index} is running hot: {temp:.0f} °C',
+                    f'{name} reached {temp:.0f} °C (alert at {self.TEMP_ON:.0f} °C).',
+                    'critical',
+                ),
+            )
         if limits['vram'].update(vram_percent):
-            fired.append((f'GPU {index} memory is almost full: {vram_percent:.0f}%',
-                          f'{name} VRAM is {vram_percent:.0f}% used; new allocations may fail.',
-                          'critical'))
+            fired.append(
+                (
+                    f'GPU {index} memory is almost full: {vram_percent:.0f}%',
+                    f'{name} VRAM is {vram_percent:.0f}% used; new allocations may fail.',
+                    'critical',
+                ),
+            )
         return self._send(fired)
 
     def check_gazebo(self, procs):
@@ -95,8 +117,13 @@ class Alerts:
                 if ran < self.GAZEBO_MIN_UPTIME:
                     continue
                 minutes, seconds = divmod(int(ran), 60)
-                fired.append((f'Gazebo {role} stopped',
-                              f'{world} · PID {pid} · ran {minutes}:{seconds:02d}', 'normal'))
+                fired.append(
+                    (
+                        f'Gazebo {role} stopped',
+                        f'{world} · PID {pid} · ran {minutes}:{seconds:02d}',
+                        'normal',
+                    ),
+                )
         self.gazebo = now
         return self._send(fired)
 
