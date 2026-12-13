@@ -15,7 +15,25 @@
 
 ## التثبيت
 
-يتطلب بطاقة NVIDIA مع تعريفها مثبتاً، و Python 3.8 أو أحدث.
+### تطبيق سطح المكتب من حزمة <code dir="ltr">.deb</code> (‏Ubuntu 22.04 أو أحدث)
+
+حمّل الملف <code dir="ltr">workstation-guardian_&lt;version&gt;_all.deb</code> من [صفحة الإصدارات](https://github.com/mehdi3mh/nvitop/releases) ثم ثبّته:
+
+</div>
+
+```bash
+sudo apt install ./workstation-guardian_*_all.deb
+```
+
+<div dir="rtl">
+
+بعدها افتح **Workstation Guardian** من قائمة التطبيقات، أو نفّذ <code dir="ltr">workstation-guardian</code>. يحتاج إلى تعريف NVIDIA؛
+وتثبّت <code dir="ltr">apt</code> الباقي (<code dir="ltr">python3-tk</code> و <code dir="ltr">python3-psutil</code>)، أما nvitop و <code dir="ltr">pynvml</code> من NVIDIA فهما داخل الحزمة.
+لإزالته: <code dir="ltr">sudo apt remove workstation-guardian</code>.
+
+### من الكود المصدري
+
+يتطلب بطاقة NVIDIA مع تعريفها مثبتاً، و Python 3.8 أو أحدث. هذه الطريقة تعطيك أيضاً نسخة الطرفية <code dir="ltr">nvitop --cyber</code>.
 
 </div>
 
@@ -70,7 +88,8 @@ venv/bin/nvitop --cyber
 </div>
 
 ```bash
-venv/bin/python guardian_tk.py
+workstation-guardian            # بعد التثبيت من حزمة .deb
+venv/bin/python guardian_tk.py  # من الكود المصدري
 ```
 
 <div dir="rtl">
@@ -118,19 +137,25 @@ venv/bin/python guardian_tk.py
 
 تبقى النافذة فوق النوافذ الأخرى بشكل افتراضي.
 
+**التنبيهات.** يظهر إشعار على سطح المكتب عندما تبلغ حرارة بطاقة GPU ‏85 °C، أو تمتلئ ذاكرتها بنسبة 95%،
+أو يتوقف خادم Gazebo عمل 10 ثوانٍ على الأقل. يظهر كل تنبيه مرة واحدة، ولا يعود إلا بعد أن تنخفض القراءة
+(تحت 80 °C، أو تحت 90% للذاكرة)، فلا تتكرر الإشعارات إذا بقيت القيمة قرب الحد. اضغط <code dir="ltr">N</code> لإيقاف التنبيهات أو تشغيلها؛
+والحدود في أعلى الصنف <code dir="ltr">Alerts</code> في [<code dir="ltr">guardian_alerts.py</code>](../guardian_alerts.py).
+
 | المفتاح | الوظيفة |
 |---------|---------|
 | <code dir="ltr">1</code>–<code dir="ltr">6</code> | التبديل بين العروض |
 | <code dir="ltr">/</code> | البحث في حزم البيئة المختارة |
 | <code dir="ltr">Esc</code> | الخروج من مربع البحث |
 | <code dir="ltr">E</code> | إعادة البحث عن بيئات Python |
+| <code dir="ltr">N</code> | إيقاف تنبيهات سطح المكتب أو تشغيلها |
 | <code dir="ltr">Q</code> | إغلاق |
 | <code dir="ltr">R</code> | تحديث فوري |
 | <code dir="ltr">T</code> | إيقاف أو تشغيل البقاء فوق النوافذ الأخرى |
 
-### إضافتها إلى قائمة التطبيقات
+### إضافتها إلى قائمة التطبيقات (عند التثبيت من الكود)
 
-أنشئ الملف <code dir="ltr">&#126;/.local/share/applications/guardian.desktop</code>، واستبدل <code dir="ltr">/path/to/guardian-nvitop</code>
+حزمة <code dir="ltr">.deb</code> تفعل ذلك تلقائياً. أما من الكود المصدري، فأنشئ الملف <code dir="ltr">&#126;/.local/share/applications/guardian.desktop</code>، واستبدل <code dir="ltr">/path/to/guardian-nvitop</code>
 بالمجلد الذي نسخت المشروع إليه. ملفات سطح المكتب لا تفهم <code dir="ltr">&#126;</code> ولا <code dir="ltr">$HOME</code>، لذا استخدم المسار الكامل.
 
 </div>
@@ -142,16 +167,20 @@ Name=Workstation Guardian
 Comment=Cyber-Ops GPU monitor
 Exec=/path/to/guardian-nvitop/venv/bin/python /path/to/guardian-nvitop/guardian_tk.py
 Path=/path/to/guardian-nvitop
-Icon=utilities-system-monitor
+Icon=workstation-guardian
 Terminal=false
 Categories=System;Monitor;
+StartupWMClass=Workstationguardian
 ```
 
 <div dir="rtl">
 
+السطران <code dir="ltr">Icon</code> و <code dir="ltr">StartupWMClass</code> يعطيانها أيقونتها الخاصة في الدوك. أما الأيقونة نفسها فانسخ
+[<code dir="ltr">assets/guardian.svg</code>](../assets/guardian.svg) إلى <code dir="ltr">&#126;/.local/share/icons/hicolor/scalable/apps/workstation-guardian.svg</code>.
+
 ### فتحها تلقائياً عند تسجيل الدخول
 
-انسخ الملف نفسه إلى مجلد التشغيل التلقائي:
+انسخ الملف إلى مجلد التشغيل التلقائي؛ وإذا ثبّتها من حزمة <code dir="ltr">.deb</code> فانسخ <code dir="ltr">/usr/share/applications/workstation-guardian.desktop</code> بدلاً منه:
 
 </div>
 
@@ -162,7 +191,7 @@ cp ~/.local/share/applications/guardian.desktop ~/.config/autostart/
 
 <div dir="rtl">
 
-لإيقاف فتحها عند تسجيل الدخول، احذف <code dir="ltr">&#126;/.config/autostart/guardian.desktop</code>.
+لإيقاف فتحها عند تسجيل الدخول، احذف النسخة من <code dir="ltr">&#126;/.config/autostart/</code>.
 
 ## مستوى التهديد
 
@@ -178,6 +207,31 @@ cp ~/.local/share/applications/guardian.desktop ~/.config/autostart/
 (مرتفع، 2–3)، أو **CRITICAL** (حرج، 4 فأكثر). الحدود موجودة في الدالة <code dir="ltr">calculate_threat_level()</code>
 في [<code dir="ltr">nvitop/tui/library/cyber_ops_theme.py</code>](../nvitop/tui/library/cyber_ops_theme.py) للطرفية،
 وفي الدالة <code dir="ltr">threat_level()</code> في [<code dir="ltr">guardian_tk.py</code>](../guardian_tk.py) لنافذة سطح المكتب.
+
+## التطوير
+
+</div>
+
+```bash
+venv/bin/pip install pytest
+venv/bin/python -m pytest tests/guardian      # اختبارات الاكتشاف والتنبيهات، لا تحتاج GPU
+packaging/build-deb.sh                        # يبني dist/workstation-guardian_1.0.0_all.deb
+VERSION=1.1.0 packaging/build-deb.sh          # إصدار آخر
+```
+
+<div dir="rtl">
+
+يشغّل [<code dir="ltr">guardian.yaml</code>](workflows/guardian.yaml) الاختبارات ويبني حزمة <code dir="ltr">.deb</code> مع كل push يمسّ التطبيق.
+ودفع tag يبدأ بـ <code dir="ltr">guardian-v</code> ينشر أيضاً إصداراً على GitHub مع الحزمة:
+
+</div>
+
+```bash
+git tag -a guardian-v1.1.0 -m "Workstation Guardian 1.1.0"
+git push origin guardian-v1.1.0
+```
+
+<div dir="rtl">
 
 ## مواكبة تحديثات nvitop
 
