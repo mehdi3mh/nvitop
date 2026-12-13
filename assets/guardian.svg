@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Workstation Guardian app icon: a shield guarding a GPU chip, with a live pulse line. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#111A24"/>
+      <stop offset="1" stop-color="#05070A"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#00F0FF"/>
+      <stop offset="1" stop-color="#00E676"/>
+    </linearGradient>
+    <linearGradient id="core" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0F2A2E"/>
+      <stop offset="1" stop-color="#071214"/>
+    </linearGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="5" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+
+  <!-- tile -->
+  <rect x="8" y="8" width="240" height="240" rx="52" fill="url(#tile)"/>
+  <rect x="9.5" y="9.5" width="237" height="237" rx="50.5" fill="none" stroke="#1E293B" stroke-width="3"/>
+
+  <!-- shield -->
+  <path d="M128 34 L202 62 V122 C202 170 170 204 128 222 C86 204 54 170 54 122 V62 Z"
+        fill="url(#core)" stroke="url(#rim)" stroke-width="10" stroke-linejoin="round" filter="url(#glow)"/>
+
+  <!-- chip pins -->
+  <g stroke="#00F0FF" stroke-width="6" stroke-linecap="round" opacity="0.85">
+    <line x1="104" y1="82" x2="104" y2="94"/><line x1="128" y1="82" x2="128" y2="94"/><line x1="152" y1="82" x2="152" y2="94"/>
+    <line x1="104" y1="162" x2="104" y2="174"/><line x1="128" y1="162" x2="128" y2="174"/><line x1="152" y1="162" x2="152" y2="174"/>
+  </g>
+  <!-- chip body -->
+  <rect x="88" y="94" width="80" height="68" rx="10" fill="#05070A" stroke="#00F0FF" stroke-width="5"/>
+
+  <!-- pulse line -->
+  <polyline points="70,130 96,130 108,108 122,152 136,116 146,130 186,130"
+            fill="none" stroke="#00E676" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"
+            filter="url(#glow)"/>
+
+  <!-- status dot -->
+  <circle cx="190" cy="196" r="15" fill="#05070A"/>
+  <circle cx="190" cy="196" r="9" fill="#FF1744"/>
+</svg>

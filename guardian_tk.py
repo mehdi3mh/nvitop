@@ -1071,8 +1071,28 @@ class GuardianApp:
             self.root.after(REFRESH_MS, self.refresh)
 
 
+ICON_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'assets')
+
+
+def set_window_icon(root):
+    """Give the window its own icon; the desktop entry matches it via WM_CLASS."""
+    icons = []
+    for size in (256, 64):
+        path = os.path.join(ICON_DIR, f'guardian-{size}.png')
+        if os.path.exists(path):
+            try:
+                icons.append(tk.PhotoImage(master=root, file=path))
+            except tk.TclError:
+                pass
+    if icons:
+        root.iconphoto(True, *icons)
+        root._guardian_icons = icons  # keep references alive
+
+
 def main():
-    root = tk.Tk()
+    # className sets WM_CLASS, which the dock uses to find guardian.desktop.
+    root = tk.Tk(className='Workstationguardian')
+    set_window_icon(root)
     GuardianApp(root)
     root.mainloop()
 
