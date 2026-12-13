@@ -4,7 +4,7 @@
 #   packaging/build-deb.sh            # version 1.0.0
 #   VERSION=1.1.0 packaging/build-deb.sh
 #
-# Needs: dpkg-deb, inkscape (to render the icon), and nvidia-ml-py installed in
+# Needs: dpkg-deb, inkscape or rsvg-convert (to render the icon), and nvidia-ml-py installed in
 # ./venv or importable by python3 (its pynvml.py is bundled into the package).
 set -euo pipefail
 
@@ -23,7 +23,7 @@ mkdir -p "$BUILD/DEBIAN" "$LIB/assets" "$BUILD/usr/bin" \
     "$BUILD/usr/share/applications" "$BUILD/usr/share/doc/$PKG"
 
 # --- application and bundled libraries -------------------------------------
-cp "$ROOT/guardian_tk.py" "$ROOT/guardian_probe.py" "$LIB/"
+cp "$ROOT"/guardian_*.py "$LIB/"
 cp -r "$ROOT/nvitop" "$LIB/"
 cp "$ROOT"/assets/guardian-{64,256}.png "$LIB/assets/"
 
@@ -38,10 +38,17 @@ install -m755 "$ROOT/packaging/deb/workstation-guardian" "$BUILD/usr/bin/$PKG"
 install -m644 "$ROOT/packaging/deb/workstation-guardian.desktop" "$BUILD/usr/share/applications/"
 
 # --- icons ------------------------------------------------------------------
+render() {  # render <size> <output.png>
+    if command -v inkscape >/dev/null; then
+        inkscape "$ROOT/assets/guardian.svg" -w "$1" -h "$1" -o "$2" >/dev/null 2>&1
+    else
+        rsvg-convert -w "$1" -h "$1" -o "$2" "$ROOT/assets/guardian.svg"
+    fi
+}
 for size in 16 24 32 48 64 128 256 512; do
     dir="$BUILD/usr/share/icons/hicolor/${size}x${size}/apps"
     mkdir -p "$dir"
-    inkscape "$ROOT/assets/guardian.svg" -w "$size" -h "$size" -o "$dir/$PKG.png" >/dev/null 2>&1
+    render "$size" "$dir/$PKG.png"
 done
 install -Dm644 "$ROOT/assets/guardian.svg" "$BUILD/usr/share/icons/hicolor/scalable/apps/$PKG.svg"
 
