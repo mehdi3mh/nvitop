@@ -57,10 +57,12 @@ venv/bin/nvitop --cyber
 venv/bin/python guardian_tk.py
 ```
 
-The window refreshes every second. A tab bar at the top switches between four views; click a tab
-or press its number.
+The window refreshes every second. A tab bar at the top switches between six views; click a tab
+or press its number. Above the tabs, a status strip shows at a glance whether ROS 2 and Gazebo are
+running and how many Python environments have something running; click it to jump to the details.
 
-**1 Overview:** bars for each GPU (core load, VRAM, temperature, power, fan) with a two-minute
+**1 Overview:** segmented bars for each GPU (core load, VRAM, temperature, power, fan), each in its
+own colour (temperature is orange to red), with a two-minute
 history graph, bars for host CPU and RAM, and the active process sentinel.
 
 ![The Overview tab](assets/guardian-overview.png)
@@ -75,7 +77,22 @@ is drawn on a 0–25% axis, which grows to 100% only when the load does.
 
 **3 Processes:** the full GPU process list.
 
-**4 File Systems:** every mounted disk with its size, free and used space, and a usage bar.
+**4 Environments:** every Python environment on the machine, grouped by type: system Pythons,
+conda base and envs (including those listed in `~/.conda/environments.txt`), the ROS 2 Python trees
+under `/opt/ros`, pyenv versions, virtualenvs found under your home folder and `/opt`, uv tools and
+pipx apps. A green dot marks an environment that has a process running from it. Select one to see
+its interpreter, site-packages folders and the command that activates it, every installed package
+with its version and where it came from (pip, conda, ROS, system or `~/.local`), and the processes
+running from it. Type in the filter box, or press `/`, to search the packages. Packages are read
+from the environment's metadata, so nothing is started in it.
+
+**5 Robotics:** the ROS 2 distributions in `/opt/ros` with their `rclcpp` and `rclpy` versions,
+package count, Python version and whether the ROS–Gazebo bridge is installed; the Gazebo releases
+installed through apt; and what is running right now: Gazebo servers and GUIs with their world file,
+and ROS 2 nodes, `ros2 run` and `ros2 launch` commands, with each one's package, distro,
+`ROS_DOMAIN_ID`, RMW implementation, CPU, memory and uptime, read from the process itself.
+
+**6 File Systems:** every mounted disk with its size, free and used space, and a usage bar.
 
 The process lists mark each GPU process with a badge:
 
@@ -89,7 +106,10 @@ The window stays on top of other windows by default.
 
 | Key | Action |
 |-----|--------|
-| `1`–`4` | Switch view |
+| `1`–`6` | Switch view |
+| `/` | Search the packages of the selected environment |
+| `Esc` | Leave the search box |
+| `E` | Scan for Python environments again |
 | `Q` | Close |
 | `R` | Refresh now |
 | `T` | Turn always-on-top off or on |
