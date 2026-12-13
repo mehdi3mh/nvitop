@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Workstation Guardian
+GenericName=GPU and Workstation Monitor
+Comment=Watch GPUs, processes, Python environments and ROS 2 / Gazebo
+Exec=workstation-guardian
+Icon=workstation-guardian
+Terminal=false
+Categories=System;Monitor;
+Keywords=GPU;NVIDIA;CUDA;monitor;ROS;Gazebo;Python;conda;
+StartupWMClass=Workstationguardian

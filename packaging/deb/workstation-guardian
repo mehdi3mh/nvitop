@@ -1,0 +1,4 @@
+#!/bin/sh
+# Launcher installed as /usr/bin/workstation-guardian.
+# -s keeps packages from ~/.local out of the way of the bundled nvitop and pynvml.
+exec /usr/bin/python3 -s /usr/lib/workstation-guardian/guardian_tk.py "$@"
