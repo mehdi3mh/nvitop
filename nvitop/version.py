@@ -37,6 +37,7 @@ if not __release__:
                     f'--git-dir={root_dir / ".git"}',
                     'describe',
                     '--abbrev=7',
+                    '--match=v[0-9]*',  # skip tags such as guardian-v1.0.0
                 ],
                 cwd=root_dir,
                 stderr=subprocess.DEVNULL,
@@ -58,7 +59,7 @@ if not __release__:
         else:
             __version__ = prefix
         del prefix, sep, suffix
-    except (OSError, RuntimeError, subprocess.SubprocessError):
+    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
         pass
 
     del Path, subprocess, root_dir
