@@ -6,7 +6,7 @@ import contextlib
 import os
 import sys
 
-import pytest
+import pytest  # pylint: disable=import-error  # not installed in the Lint job
 
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
