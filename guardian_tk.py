@@ -15,6 +15,7 @@ import tkinter as tk
 
 import psutil
 
+import guardian_alerts
 import guardian_probe as probe
 from nvitop import NA, Device, GpuProcess
 
@@ -35,7 +36,8 @@ MONO_B = ('DejaVu Sans Mono', 10, 'bold')
 TITLE = ('DejaVu Sans Mono', 13, 'bold')
 
 REFRESH_MS = 1000
-SCAN_SECONDS = 3.0
+SCAN_SECONDS = 3.0        # process scan while Robotics or Environments is open
+SCAN_IDLE_SECONDS = 6.0   # otherwise (the status strip and Gazebo alerts still update)
 HISTORY = 120
 RES_HISTORY = 60
 TABS = ('Overview', 'Resources', 'Processes', 'Environments', 'Robotics', 'File Systems')
@@ -191,7 +193,10 @@ class GpuCard:
                               padx=12, pady=10)
         self.frame.pack(side='left', fill='both', expand=True, padx=6, pady=6)
 
-        tk.Label(self.frame, text=f'[ GPU {device.index} // {device.name()} ]', bg=PANEL,
+        self.name = device.name()
+        self.static_info = (f'driver {Device.driver_version()}  ·  perf {{}}  ·  '
+                            f'bus {device.bus_id()}')
+        tk.Label(self.frame, text=f'[ GPU {device.index} // {self.name} ]', bg=PANEL,
                  fg=CYAN, font=MONO_B, anchor='w').pack(fill='x')
         self.info = tk.Label(self.frame, text='', bg=PANEL, fg=DIM, font=MONO, anchor='w')
         self.info.pack(fill='x', pady=(2, 6))
@@ -212,20 +217,20 @@ class GpuCard:
         temp = num(d.temperature())
         power_w = num(d.power_usage()) / 1000.0
         limit_w = num(d.power_limit()) / 1000.0
-        fan = num(d.fan_speed())
+        fan_raw = d.fan_speed()
+        fan = num(fan_raw)
 
         self.util_hist.append(util)
         self.mem_hist.append(mem_pct)
 
-        self.info.configure(text=f'driver {Device.driver_version()}  ·  '
-                                 f'perf {d.performance_state()}  ·  bus {d.bus_id()}')
+        self.info.configure(text=self.static_info.format(d.performance_state()))
         self.util.set(util, f'{util:3.0f}%', level_color(util))
         self.mem.set(mem_pct, f'{d.memory_used_human()} / {d.memory_total_human()}',
                      level_color(mem_pct, CYAN))
         self.temp.set(temp, f'{temp:3.0f}°C', temp_color(temp))
         power_pct = 100.0 * power_w / limit_w if limit_w else 0.0
         self.power.set(power_pct, f'{power_w:.0f} / {limit_w:.0f} W', level_color(power_pct))
-        self.fan.set(fan, f'{fan:3.0f}%' if d.fan_speed() is not NA else 'N/A', PALETTES['FAN'][1])
+        self.fan.set(fan, f'{fan:3.0f}%' if fan_raw is not NA else 'N/A', PALETTES['FAN'][1])
         self.spark.update(self.util_hist, self.mem_hist)
         return temp, util, mem_pct
 
@@ -442,6 +447,8 @@ class GuardianApp:
         self.ros_nodes, self.gz_procs = [], []
         self.ros_installed, self.gz_installed = [], []
         self.jobs = queue.Queue()
+        self.alerts = guardian_alerts.Alerts()
+        self.topmost = True
 
         self.build_overview(self.pages['Overview'])
         self.build_resources(self.pages['Resources'])
@@ -456,6 +463,7 @@ class GuardianApp:
         self.bind_key('r', lambda: self.refresh(reschedule=False))
         self.bind_key('t', lambda: self.set_topmost(not self.topmost))
         self.bind_key('e', self.rescan_envs)
+        self.bind_key('n', self.toggle_alerts)
         for i, name in enumerate(TABS, start=1):
             self.bind_key(str(i), lambda n=name: self.show_page(n))
         root.bind('<slash>', lambda _e: self.focus_search(), add='+')
@@ -652,7 +660,8 @@ class GuardianApp:
                 self.jobs.put(('procs', (nodes, gazebo, by_env)))
             except Exception as ex:  # noqa: BLE001
                 self.jobs.put(('procs', ex))
-            time.sleep(SCAN_SECONDS)
+            busy = self.page in ('Robotics', 'Environments')
+            time.sleep(SCAN_SECONDS if busy else SCAN_IDLE_SECONDS)
 
     def poll_jobs(self):
         try:
@@ -668,6 +677,9 @@ class GuardianApp:
                     self.render_robotics()
                 elif tag == 'procs':
                     self.ros_nodes, self.gz_procs, self.procs_by_env = result
+                    self.alerts.check_gazebo([
+                        (g['info'].pid, g['role'], g['world'], g['info'].started)
+                        for g in self.gz_procs if 'server' in g['role']])
                     self.render_robotics()
                     self.render_env_list()
                     self.render_env_procs()
@@ -937,10 +949,18 @@ class GuardianApp:
     def set_topmost(self, on):
         self.topmost = on
         self.root.attributes('-topmost', on)
-        state = 'ON' if on else 'OFF'
+        self.render_hotkeys()
+
+    def toggle_alerts(self):
+        self.alerts.enabled = not self.alerts.enabled
+        self.render_hotkeys()
+
+    def render_hotkeys(self):
+        on_off = lambda flag: 'ON' if flag else 'OFF'  # noqa: E731
         self.hotkeys.configure(
-            text=f'[1-6] Views   [/] Search packages   [E] Rescan envs   [R] Refresh   '
-                 f'[T] Always on top: {state}   [Q] Exit')
+            text=f'[1-6] Views   [/] Search   [E] Rescan envs   [R] Refresh   '
+                 f'[T] On top: {on_off(self.topmost)}   [N] Alerts: {on_off(self.alerts.enabled)}'
+                 f'   [Q] Exit')
 
     @staticmethod
     def net_totals():
@@ -1055,6 +1075,8 @@ class GuardianApp:
     def refresh(self, reschedule=True):
         stats = [card.refresh() for card in self.cards]
         label, color = threat_level(stats)
+        for card, (temp, _util, mem) in zip(self.cards, stats):
+            self.alerts.check_gpu(card.device.index, card.name, temp, mem)
         self.threat.configure(text=f'THREAT LEVEL: {label}', fg=color)
 
         cpu = psutil.cpu_percent()
