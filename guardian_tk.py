@@ -1,6 +1,13 @@
 #!/usr/bin/env python3
 """WORKSTATION GUARDIAN // CYBER-OPS -- lightweight Tkinter monitor built on the nvitop API."""
 
+# A Tk app, not library code: widgets and handlers are self-describing, and the window class is
+# large by nature.
+# pylint: disable=missing-function-docstring,missing-class-docstring,too-few-public-methods
+# pylint: disable=too-many-locals,too-many-instance-attributes,too-many-arguments
+# pylint: disable=too-many-positional-arguments,too-many-statements,too-many-public-methods
+# pylint: disable=too-many-lines
+
 from __future__ import annotations
 
 import collections
@@ -12,12 +19,14 @@ import socket
 import threading
 import time
 import tkinter as tk
-
-import psutil
+from typing import Any
 
 import guardian_alerts
 import guardian_probe as probe
+import psutil
+
 from nvitop import NA, Device, GpuProcess
+
 
 BG = '#05070A'
 PANEL = '#0B1016'
@@ -36,14 +45,14 @@ MONO_B = ('DejaVu Sans Mono', 10, 'bold')
 TITLE = ('DejaVu Sans Mono', 13, 'bold')
 
 REFRESH_MS = 1000
-SCAN_SECONDS = 3.0        # process scan while Robotics or Environments is open
-SCAN_IDLE_SECONDS = 6.0   # otherwise (the status strip and Gazebo alerts still update)
+SCAN_SECONDS = 3.0  # process scan while Robotics or Environments is open
+SCAN_IDLE_SECONDS = 6.0  # otherwise (the status strip and Gazebo alerts still update)
 HISTORY = 120
 RES_HISTORY = 60
 TABS = ('Overview', 'Resources', 'Processes', 'Environments', 'Robotics', 'File Systems')
 SMALL = ('DejaVu Sans Mono', 8)
 
-# Gradient (start, end) for each meter, so a bar is recognisable by colour alone.
+# Gradient (start, end) for each meter, so a bar is recognizable by color alone.
 PALETTES = {
     'CORE': ('#00C853', '#76FF03'),
     'VRAM': ('#0091EA', '#00F0FF'),
@@ -54,15 +63,23 @@ PALETTES = {
     'RAM': ('#7C4DFF', '#B388FF'),
 }
 KIND_ORDER = ('system', 'conda', 'ros', 'venv', 'pyenv', 'uv-tool', 'pipx')
-KIND_TITLE = {'system': 'SYSTEM', 'conda': 'CONDA', 'ros': 'ROS 2', 'venv': 'VIRTUALENV',
-              'pyenv': 'PYENV', 'uv-tool': 'UV TOOLS', 'pipx': 'PIPX'}
+KIND_TITLE = {
+    'system': 'SYSTEM',
+    'conda': 'CONDA',
+    'ros': 'ROS 2',
+    'venv': 'VIRTUALENV',
+    'pyenv': 'PYENV',
+    'uv-tool': 'UV TOOLS',
+    'pipx': 'PIPX',
+}
 SOURCE_TAG = {'pip': 'cyan', 'conda': 'ok', 'ros': 'violet', 'system': 'head', 'user': 'warm'}
 
 
 def blend(start, end, t):
-    a = [int(start[i:i + 2], 16) for i in (1, 3, 5)]
-    b = [int(end[i:i + 2], 16) for i in (1, 3, 5)]
-    return '#%02x%02x%02x' % tuple(round(x + (y - x) * t) for x, y in zip(a, b))
+    a = [int(start[i : i + 2], 16) for i in (1, 3, 5)]
+    b = [int(end[i : i + 2], 16) for i in (1, 3, 5)]
+    r, g, b = (round(x + (y - x) * t) for x, y in zip(a, b))
+    return f'#{r:02x}{g:02x}{b:02x}'
 
 
 def num(value, default=0.0):
@@ -114,8 +131,15 @@ class Bar:
         self.segments = []
         row = tk.Frame(parent, bg=PANEL)
         row.pack(fill='x', pady=3)
-        tk.Label(row, text=label, width=6, anchor='w', bg=PANEL, fg=self.palette[1],
-                 font=MONO_B).pack(side='left')
+        tk.Label(
+            row,
+            text=label,
+            width=6,
+            anchor='w',
+            bg=PANEL,
+            fg=self.palette[1],
+            font=MONO_B,
+        ).pack(side='left')
         self.value = tk.Label(row, text='', width=26, anchor='w', bg=PANEL, fg=TEXT, font=MONO_B)
         self.value.pack(side='right')
         self.canvas = tk.Canvas(row, width=120, height=self.HEIGHT, bg=BG, highlightthickness=0)
@@ -130,7 +154,7 @@ class Bar:
         self.segments = []
         for i in range(count):
             x = i * (self.SEG + self.GAP)
-            color = blend(*self.palette, i / max(count - 1, 1))
+            color = blend(self.palette[0], self.palette[1], i / max(count - 1, 1))
             rect = c.create_rectangle(x, 2, x + self.SEG, self.HEIGHT - 2, width=0, fill=SEG_OFF)
             self.segments.append((rect, color))
         self.lit = -1
@@ -156,8 +180,14 @@ class Sparkline:
     def __init__(self, parent, height=60):
         self.height = height
         self.util_hist = self.mem_hist = ()
-        self.canvas = tk.Canvas(parent, width=120, height=height, bg=BG, highlightthickness=1,
-                                highlightbackground=SLATE)
+        self.canvas = tk.Canvas(
+            parent,
+            width=120,
+            height=height,
+            bg=BG,
+            highlightthickness=1,
+            highlightbackground=SLATE,
+        )
         self.canvas.pack(pady=(6, 2), fill='x')
         self.grid = [self.canvas.create_line(0, 0, 0, 0, fill='#0F172A') for _ in range(3)]
         self.util_line = self.canvas.create_line(0, 0, 0, 0, fill=EMERALD, width=2)
@@ -186,18 +216,31 @@ class Sparkline:
 class GpuCard:
     def __init__(self, parent, device: Device):
         self.device = device
-        self.util_hist = collections.deque(maxlen=HISTORY)
-        self.mem_hist = collections.deque(maxlen=HISTORY)
+        self.util_hist: collections.deque[float] = collections.deque(maxlen=HISTORY)
+        self.mem_hist: collections.deque[float] = collections.deque(maxlen=HISTORY)
 
-        self.frame = tk.Frame(parent, bg=PANEL, highlightthickness=1, highlightbackground=SLATE,
-                              padx=12, pady=10)
+        self.frame = tk.Frame(
+            parent,
+            bg=PANEL,
+            highlightthickness=1,
+            highlightbackground=SLATE,
+            padx=12,
+            pady=10,
+        )
         self.frame.pack(side='left', fill='both', expand=True, padx=6, pady=6)
 
         self.name = device.name()
-        self.static_info = (f'driver {Device.driver_version()}  ·  perf {{}}  ·  '
-                            f'bus {device.bus_id()}')
-        tk.Label(self.frame, text=f'[ GPU {device.index} // {self.name} ]', bg=PANEL,
-                 fg=CYAN, font=MONO_B, anchor='w').pack(fill='x')
+        self.static_info = (
+            f'driver {Device.driver_version()}  ·  perf {{}}  ·  bus {device.bus_id()}'
+        )
+        tk.Label(
+            self.frame,
+            text=f'[ GPU {device.index} // {self.name} ]',
+            bg=PANEL,
+            fg=CYAN,
+            font=MONO_B,
+            anchor='w',
+        ).pack(fill='x')
         self.info = tk.Label(self.frame, text='', bg=PANEL, fg=DIM, font=MONO, anchor='w')
         self.info.pack(fill='x', pady=(2, 6))
 
@@ -207,8 +250,14 @@ class GpuCard:
         self.power = Bar(self.frame, 'POWER')
         self.fan = Bar(self.frame, 'FAN')
         self.spark = Sparkline(self.frame)
-        tk.Label(self.frame, text='— core   — vram   (last 2 min)', bg=PANEL, fg=DIM,
-                 font=('DejaVu Sans Mono', 8), anchor='w').pack(fill='x')
+        tk.Label(
+            self.frame,
+            text='— core   — vram   (last 2 min)',
+            bg=PANEL,
+            fg=DIM,
+            font=('DejaVu Sans Mono', 8),
+            anchor='w',
+        ).pack(fill='x')
 
     def refresh(self):
         d = self.device
@@ -225,8 +274,11 @@ class GpuCard:
 
         self.info.configure(text=self.static_info.format(d.performance_state()))
         self.util.set(util, f'{util:3.0f}%', level_color(util))
-        self.mem.set(mem_pct, f'{d.memory_used_human()} / {d.memory_total_human()}',
-                     level_color(mem_pct, CYAN))
+        self.mem.set(
+            mem_pct,
+            f'{d.memory_used_human()} / {d.memory_total_human()}',
+            level_color(mem_pct, CYAN),
+        )
         self.temp.set(temp, f'{temp:3.0f}°C', temp_color(temp))
         power_pct = 100.0 * power_w / limit_w if limit_w else 0.0
         self.power.set(power_pct, f'{power_w:.0f} / {limit_w:.0f} W', level_color(power_pct))
@@ -235,11 +287,19 @@ class GpuCard:
         return temp, util, mem_pct
 
 
+def percent_text(value):
+    return f'{value:g} %'
+
+
+def on_off_text(flag):
+    return 'ON' if flag else 'OFF'
+
+
 def elide_middle(text, width):
     if len(text) <= width:
         return text
     keep = width - 1
-    return text[:keep // 2] + '…' + text[-(keep - keep // 2):]
+    return text[: keep // 2] + '…' + text[-(keep - keep // 2) :]
 
 
 def level_tag(percent):
@@ -248,7 +308,9 @@ def level_tag(percent):
 
 def core_colors(n):
     return [
-        '#%02x%02x%02x' % tuple(round(255 * c) for c in colorsys.hsv_to_rgb(i / max(n, 1), 0.6, 1.0))
+        '#{:02x}{:02x}{:02x}'.format(
+            *(round(255 * c) for c in colorsys.hsv_to_rgb(i / max(n, 1), 0.6, 1.0)),
+        )
         for i in range(n)
     ]
 
@@ -279,17 +341,27 @@ class LineGraph:
 
     def __init__(self, parent, series, fmt, cap=100.0, floor=10.0, height=40, base=10):
         """`cap` set: percent graph, axis grows in PERCENT_STEPS up to `cap`.
-        `cap` None: rate graph, axis grows without limit in round numbers of `base`."""
+        `cap` None: rate graph, axis grows without limit in round numbers of `base`.
+        """
         self.fmt = fmt
         self.base = base
         self.cap = cap
         self.floor = floor
-        self.data = [collections.deque(maxlen=RES_HISTORY) for _ in series]
-        self.canvas = tk.Canvas(parent, height=height, bg=BG, highlightthickness=1,
-                                highlightbackground=SLATE)
+        self.data: list[collections.deque[float]] = [
+            collections.deque(maxlen=RES_HISTORY) for _ in series
+        ]
+        self.canvas = tk.Canvas(
+            parent,
+            height=height,
+            bg=BG,
+            highlightthickness=1,
+            highlightbackground=SLATE,
+        )
         self.canvas.pack(fill='both', expand=True)
-        self.lines = [self.canvas.create_line(0, 0, 0, 0, fill=color, width=1, smooth=True)
-                      for _name, color in series]
+        self.lines = [
+            self.canvas.create_line(0, 0, 0, 0, fill=color, width=1, smooth=True)
+            for _name, color in series
+        ]
         self.canvas.bind('<Configure>', lambda _e: self.draw())
 
     def push(self, values):
@@ -300,7 +372,7 @@ class LineGraph:
         peak = max((max(series) for series in self.data if series), default=0.0)
         top = max(peak * 1.15, self.floor)
         if self.cap:
-            return next((s for s in self.PERCENT_STEPS if s >= top and s <= self.cap), self.cap)
+            return next((s for s in self.PERCENT_STEPS if top <= s <= self.cap), self.cap)
         if self.base == 1024:
             magnitude = 1024 ** math.floor(math.log(top, 1024))
             steps = (1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024)
@@ -322,13 +394,27 @@ class LineGraph:
         for i in range(ticks + 1):
             y = bottom - (bottom - top) * i / ticks
             c.create_line(0, y, plot_w, y, fill='#141c27', tags='grid')
-            c.create_text(plot_w + 6, y, text=self.fmt(ymax * i / ticks), anchor='w', fill=DIM,
-                          font=SMALL, tags='grid')
+            c.create_text(
+                plot_w + 6,
+                y,
+                text=self.fmt(ymax * i / ticks),
+                anchor='w',
+                fill=DIM,
+                font=SMALL,
+                tags='grid',
+            )
         for i, secs in enumerate((60, 45, 30, 15)):
             x = plot_w * i / 4
             c.create_line(x, top, x, bottom, fill='#141c27', tags='grid')
-            c.create_text(x + 3, bottom + 8, text=f'{secs} secs', anchor='w', fill=DIM,
-                          font=SMALL, tags='grid')
+            c.create_text(
+                x + 3,
+                bottom + 8,
+                text=f'{secs} secs',
+                anchor='w',
+                fill=DIM,
+                font=SMALL,
+                tags='grid',
+            )
         c.tag_lower('grid')
 
         step = plot_w / (RES_HISTORY - 1)
@@ -339,13 +425,12 @@ class LineGraph:
             offset = RES_HISTORY - len(series)
             points = []
             for i, value in enumerate(series):
-                points += [(offset + i) * step,
-                           bottom - (bottom - top) * min(value, ymax) / ymax]
+                points += [(offset + i) * step, bottom - (bottom - top) * min(value, ymax) / ymax]
             c.coords(line, *points)
 
 
 class Legend:
-    """Colour swatch + name + live value, laid out in columns."""
+    """Color swatch + name + live value, laid out in columns."""
 
     def __init__(self, parent, series, columns):
         frame = tk.Frame(parent, bg=PANEL)
@@ -369,11 +454,19 @@ class Legend:
 
 
 def section(parent, title, expand=True):
-    frame = tk.Frame(parent, bg=PANEL, highlightthickness=1, highlightbackground=SLATE,
-                     padx=12, pady=6)
+    frame = tk.Frame(
+        parent,
+        bg=PANEL,
+        highlightthickness=1,
+        highlightbackground=SLATE,
+        padx=12,
+        pady=6,
+    )
     frame.pack(fill='both', expand=expand, padx=14, pady=3)
-    tk.Label(frame, text=f'[ {title} ]', bg=PANEL, fg=CYAN, font=MONO_B,
-             anchor='w').pack(fill='x', pady=(0, 3))
+    tk.Label(frame, text=f'[ {title} ]', bg=PANEL, fg=CYAN, font=MONO_B, anchor='w').pack(
+        fill='x',
+        pady=(0, 3),
+    )
     return frame
 
 
@@ -387,28 +480,40 @@ class GuardianApp:
 
         header = tk.Frame(root, bg=BG, padx=14, pady=10)
         header.pack(fill='x')
-        tk.Label(header, text='WORKSTATION GUARDIAN // CYBER-OPS TELEMETRY', bg=BG, fg=EMERALD,
-                 font=TITLE).pack(side='left')
+        tk.Label(
+            header,
+            text='WORKSTATION GUARDIAN // CYBER-OPS TELEMETRY',
+            bg=BG,
+            fg=EMERALD,
+            font=TITLE,
+        ).pack(side='left')
         self.threat = tk.Label(header, text='', bg=BG, font=TITLE)
         self.threat.pack(side='right')
-        tk.Label(header, text=f'NODE: {socket.gethostname()}   ', bg=BG, fg=DIM,
-                 font=MONO).pack(side='right')
+        tk.Label(header, text=f'NODE: {socket.gethostname()}   ', bg=BG, fg=DIM, font=MONO).pack(
+            side='right',
+        )
 
         self.strip = tk.Frame(root, bg=BG, padx=14)
         self.strip.pack(fill='x', pady=(0, 6))
         self.chips = {}
         for key in ('ROS 2', 'GAZEBO', 'PYTHON'):
-            chip = tk.Frame(self.strip, bg=PANEL, highlightthickness=1, highlightbackground=SLATE,
-                            padx=8, pady=2)
+            chip = tk.Frame(
+                self.strip,
+                bg=PANEL,
+                highlightthickness=1,
+                highlightbackground=SLATE,
+                padx=8,
+                pady=2,
+            )
             chip.pack(side='left', padx=(0, 8))
             dot = tk.Label(chip, text='●', bg=PANEL, fg=DIM, font=MONO_B)
             dot.pack(side='left')
             tk.Label(chip, text=key, bg=PANEL, fg=CYAN, font=MONO_B).pack(side='left', padx=(4, 6))
             text = tk.Label(chip, text='scanning…', bg=PANEL, fg=DIM, font=MONO)
             text.pack(side='left')
+            target = 'Environments' if key == 'PYTHON' else 'Robotics'
             for widget in (chip, dot, text):
-                widget.bind('<Button-1>', lambda _e, k=key: self.show_page(
-                    'Environments' if k == 'PYTHON' else 'Robotics'))
+                widget.bind('<Button-1>', self.page_opener(target))
             self.chips[key] = (dot, text)
 
         tabbar = tk.Frame(root, bg=BG)
@@ -419,12 +524,20 @@ class GuardianApp:
         for i, name in enumerate(TABS, start=1):
             cell = tk.Frame(inner, bg=BG)
             cell.pack(side='left', padx=2)
-            tab = tk.Label(cell, text=f'{i} {name}', bg=BG, fg=DIM, font=MONO_B,
-                           padx=10, pady=4, cursor='hand2')
+            tab = tk.Label(
+                cell,
+                text=f'{i} {name}',
+                bg=BG,
+                fg=DIM,
+                font=MONO_B,
+                padx=10,
+                pady=4,
+                cursor='hand2',
+            )
             tab.pack()
             underline = tk.Frame(cell, bg=BG, height=2)
             underline.pack(fill='x')
-            tab.bind('<Button-1>', lambda _e, n=name: self.show_page(n))
+            tab.bind('<Button-1>', self.page_opener(name))
             self.tabs[name] = (tab, underline)
         tk.Frame(root, bg=SLATE, height=1).pack(fill='x')
 
@@ -439,15 +552,18 @@ class GuardianApp:
             self.pages[name] = frame
 
         self.devices = Device.all()
-        self.envs = []
-        self.env_rows = []
-        self.env_selected = None
-        self.package_cache = {}
-        self.procs_by_env = {}
-        self.ros_nodes, self.gz_procs = [], []
-        self.ros_installed, self.gz_installed = [], []
-        self.jobs = queue.Queue()
+        self.envs: list[probe.PyEnv] = []
+        self.env_rows: list[probe.PyEnv | None] = []  # listbox rows; None for group headers
+        self.env_selected: probe.PyEnv | None = None
+        self.package_cache: dict[str, list[probe.Package]] = {}
+        self.procs_by_env: dict[str, list[probe.ProcInfo]] = {}
+        self.ros_nodes: list[dict] = []
+        self.gz_procs: list[dict] = []
+        self.ros_installed: list[dict] = []
+        self.gz_installed: list[dict] = []
+        self.jobs: queue.Queue[tuple[str, Any]] = queue.Queue()
         self.alerts = guardian_alerts.Alerts()
+        self.scan_now = threading.Event()  # wakes the process scan early
         self.topmost = True
 
         self.build_overview(self.pages['Overview'])
@@ -491,11 +607,18 @@ class GuardianApp:
         gpu_row.pack(fill='x', padx=8, pady=4)
         self.cards = [GpuCard(gpu_row, d) for d in self.devices]
         if not self.cards:
-            tk.Label(gpu_row, text='No NVIDIA GPU detected', bg=BG, fg=CRIMSON,
-                     font=TITLE).pack(pady=30)
+            tk.Label(gpu_row, text='No NVIDIA GPU detected', bg=BG, fg=CRIMSON, font=TITLE).pack(
+                pady=30,
+            )
 
-        host = tk.Frame(page, bg=PANEL, highlightthickness=1, highlightbackground=SLATE,
-                        padx=12, pady=8)
+        host = tk.Frame(
+            page,
+            bg=PANEL,
+            highlightthickness=1,
+            highlightbackground=SLATE,
+            padx=12,
+            pady=8,
+        )
         host.pack(fill='x', padx=14, pady=4)
         tk.Label(host, text='[ HOST ]', bg=PANEL, fg=CYAN, font=MONO_B, anchor='w').pack(fill='x')
         self.cpu = Bar(host, 'CPU')
@@ -504,15 +627,35 @@ class GuardianApp:
         self.proc_text = self.process_text(page, '[ ACTIVE PROCESS SENTINEL ]', height=10)
 
     def process_text(self, page, title, height):
-        frame = tk.Frame(page, bg=PANEL, highlightthickness=1, highlightbackground=SLATE,
-                         padx=12, pady=8)
+        frame = tk.Frame(
+            page,
+            bg=PANEL,
+            highlightthickness=1,
+            highlightbackground=SLATE,
+            padx=12,
+            pady=8,
+        )
         frame.pack(fill='both', expand=True, padx=14, pady=(4, 6))
         tk.Label(frame, text=title, bg=PANEL, fg=CYAN, font=MONO_B, anchor='w').pack(fill='x')
-        text = tk.Text(frame, bg=PANEL, fg=TEXT, font=MONO, height=height, bd=0,
-                       highlightthickness=0, wrap='none', cursor='arrow')
+        text = tk.Text(
+            frame,
+            bg=PANEL,
+            fg=TEXT,
+            font=MONO,
+            height=height,
+            bd=0,
+            highlightthickness=0,
+            wrap='none',
+            cursor='arrow',
+        )
         text.pack(fill='both', expand=True)
-        for tag, color in (('head', DIM), ('hot', CRIMSON), ('warm', AMBER), ('ok', EMERALD),
-                           ('cyan', CYAN)):
+        for tag, color in (
+            ('head', DIM),
+            ('hot', CRIMSON),
+            ('warm', AMBER),
+            ('ok', EMERALD),
+            ('cyan', CYAN),
+        ):
             text.tag_configure(tag, foreground=color)
         return text
 
@@ -520,16 +663,41 @@ class GuardianApp:
     def scroll_text(parent, height):
         holder = tk.Frame(parent, bg=PANEL)
         holder.pack(fill='both', expand=True)
-        bar = tk.Scrollbar(holder, orient='vertical', bg=SLATE, troughcolor=BG,
-                           activebackground=CYAN, highlightthickness=0, bd=0, width=10)
-        text = tk.Text(holder, bg=PANEL, fg=TEXT, font=MONO, height=height, bd=0,
-                       highlightthickness=0, wrap='none', cursor='arrow',
-                       yscrollcommand=bar.set, selectbackground=SLATE)
-        bar.configure(command=text.yview)
-        bar.pack(side='right', fill='y')
+        scrollbar = tk.Scrollbar(
+            holder,
+            orient='vertical',
+            bg=SLATE,
+            troughcolor=BG,
+            activebackground=CYAN,
+            highlightthickness=0,
+            bd=0,
+            width=10,
+        )
+        text = tk.Text(
+            holder,
+            bg=PANEL,
+            fg=TEXT,
+            font=MONO,
+            height=height,
+            bd=0,
+            highlightthickness=0,
+            wrap='none',
+            cursor='arrow',
+            yscrollcommand=scrollbar.set,
+            selectbackground=SLATE,
+        )
+        scrollbar.configure(command=text.yview)
+        scrollbar.pack(side='right', fill='y')
         text.pack(side='left', fill='both', expand=True)
-        for tag, color in (('head', DIM), ('hot', CRIMSON), ('warm', AMBER), ('ok', EMERALD),
-                           ('cyan', CYAN), ('violet', VIOLET), ('text', TEXT)):
+        for tag, color in (
+            ('head', DIM),
+            ('hot', CRIMSON),
+            ('warm', AMBER),
+            ('ok', EMERALD),
+            ('cyan', CYAN),
+            ('violet', VIOLET),
+            ('text', TEXT),
+        ):
             text.tag_configure(tag, foreground=color)
         text.tag_configure('title', foreground=CYAN, font=MONO_B)
         text.configure(state='disabled')
@@ -550,14 +718,27 @@ class GuardianApp:
         body = tk.Frame(page, bg=BG)
         body.pack(fill='both', expand=True, padx=8, pady=4)
 
-        left = tk.Frame(body, bg=PANEL, highlightthickness=1, highlightbackground=SLATE,
-                        padx=10, pady=8, width=330)
+        left = tk.Frame(
+            body,
+            bg=PANEL,
+            highlightthickness=1,
+            highlightbackground=SLATE,
+            padx=10,
+            pady=8,
+            width=330,
+        )
         left.pack(side='left', fill='y', padx=6, pady=4)
         left.pack_propagate(False)
         head = tk.Frame(left, bg=PANEL)
         head.pack(fill='x')
-        tk.Label(head, text='[ PYTHON ENVIRONMENTS ]', bg=PANEL, fg=CYAN, font=MONO_B,
-                 anchor='w').pack(side='left')
+        tk.Label(
+            head,
+            text='[ PYTHON ENVIRONMENTS ]',
+            bg=PANEL,
+            fg=CYAN,
+            font=MONO_B,
+            anchor='w',
+        ).pack(side='left')
         rescan = tk.Label(head, text='⟳ rescan', bg=PANEL, fg=DIM, font=MONO, cursor='hand2')
         rescan.pack(side='right')
         rescan.bind('<Button-1>', lambda _e: self.rescan_envs())
@@ -565,57 +746,125 @@ class GuardianApp:
         self.env_count.pack(fill='x', pady=(2, 6))
         holder = tk.Frame(left, bg=PANEL)
         holder.pack(fill='both', expand=True)
-        bar = tk.Scrollbar(holder, orient='vertical', bg=SLATE, troughcolor=BG,
-                           activebackground=CYAN, highlightthickness=0, bd=0, width=10)
-        self.env_list = tk.Listbox(holder, bg=PANEL, fg=TEXT, font=MONO, bd=0,
-                                   highlightthickness=0, activestyle='none', selectmode='browse',
-                                   selectbackground=SLATE, selectforeground=EMERALD,
-                                   yscrollcommand=bar.set, exportselection=False)
-        bar.configure(command=self.env_list.yview)
-        bar.pack(side='right', fill='y')
+        scrollbar = tk.Scrollbar(
+            holder,
+            orient='vertical',
+            bg=SLATE,
+            troughcolor=BG,
+            activebackground=CYAN,
+            highlightthickness=0,
+            bd=0,
+            width=10,
+        )
+        self.env_list = tk.Listbox(
+            holder,
+            bg=PANEL,
+            fg=TEXT,
+            font=MONO,
+            bd=0,
+            highlightthickness=0,
+            activestyle='none',
+            selectmode='browse',
+            selectbackground=SLATE,
+            selectforeground=EMERALD,
+            yscrollcommand=scrollbar.set,
+            exportselection=False,
+        )
+        scrollbar.configure(command=self.env_list.yview)
+        scrollbar.pack(side='right', fill='y')
         self.env_list.pack(side='left', fill='both', expand=True)
         self.env_list.bind('<<ListboxSelect>>', lambda _e: self.on_env_select())
 
         right = tk.Frame(body, bg=BG)
         right.pack(side='left', fill='both', expand=True)
 
-        details = tk.Frame(right, bg=PANEL, highlightthickness=1, highlightbackground=SLATE,
-                           padx=12, pady=8)
+        details = tk.Frame(
+            right,
+            bg=PANEL,
+            highlightthickness=1,
+            highlightbackground=SLATE,
+            padx=12,
+            pady=8,
+        )
         details.pack(fill='x', padx=6, pady=4)
-        self.env_title = tk.Label(details, text='[ SELECT AN ENVIRONMENT ]', bg=PANEL, fg=CYAN,
-                                  font=MONO_B, anchor='w')
+        self.env_title = tk.Label(
+            details,
+            text='[ SELECT AN ENVIRONMENT ]',
+            bg=PANEL,
+            fg=CYAN,
+            font=MONO_B,
+            anchor='w',
+        )
         self.env_title.pack(fill='x')
-        self.env_info = tk.Text(details, bg=PANEL, fg=TEXT, font=MONO, height=5, bd=0,
-                                highlightthickness=0, wrap='none', cursor='arrow')
+        self.env_info = tk.Text(
+            details,
+            bg=PANEL,
+            fg=TEXT,
+            font=MONO,
+            height=5,
+            bd=0,
+            highlightthickness=0,
+            wrap='none',
+            cursor='arrow',
+        )
         self.env_info.pack(fill='x', pady=(4, 0))
         for tag, color in (('head', DIM), ('ok', EMERALD), ('cyan', CYAN), ('warm', AMBER)):
             self.env_info.tag_configure(tag, foreground=color)
         self.env_info.configure(state='disabled')
 
-        pkgs = tk.Frame(right, bg=PANEL, highlightthickness=1, highlightbackground=SLATE,
-                        padx=12, pady=8)
+        pkgs = tk.Frame(
+            right,
+            bg=PANEL,
+            highlightthickness=1,
+            highlightbackground=SLATE,
+            padx=12,
+            pady=8,
+        )
         pkgs.pack(fill='both', expand=True, padx=6, pady=4)
         row = tk.Frame(pkgs, bg=PANEL)
         row.pack(fill='x', pady=(0, 4))
         tk.Label(row, text='[ INSTALLED PACKAGES ]', bg=PANEL, fg=CYAN, font=MONO_B).pack(
-            side='left')
+            side='left',
+        )
         self.pkg_count = tk.Label(row, text='', bg=PANEL, fg=DIM, font=MONO)
         self.pkg_count.pack(side='left', padx=8)
         self.search = tk.StringVar()
         self.search.trace_add('write', lambda *_: self.render_packages())
-        entry = tk.Entry(row, textvariable=self.search, bg=BG, fg=EMERALD, font=MONO,
-                         insertbackground=EMERALD, relief='flat', highlightthickness=1,
-                         highlightbackground=SLATE, highlightcolor=EMERALD, width=20)
+        entry = tk.Entry(
+            row,
+            textvariable=self.search,
+            bg=BG,
+            fg=EMERALD,
+            font=MONO,
+            insertbackground=EMERALD,
+            relief='flat',
+            highlightthickness=1,
+            highlightbackground=SLATE,
+            highlightcolor=EMERALD,
+            width=20,
+        )
         entry.pack(side='right', ipady=2)
         self.search_entry = entry
         tk.Label(row, text='⌕', bg=PANEL, fg=EMERALD, font=MONO_B).pack(side='right', padx=6)
         self.pkg_text = self.scroll_text(pkgs, height=14)
 
-        running = tk.Frame(right, bg=PANEL, highlightthickness=1, highlightbackground=SLATE,
-                           padx=12, pady=8)
+        running = tk.Frame(
+            right,
+            bg=PANEL,
+            highlightthickness=1,
+            highlightbackground=SLATE,
+            padx=12,
+            pady=8,
+        )
         running.pack(fill='x', padx=6, pady=4)
-        tk.Label(running, text='[ RUNNING IN THIS ENVIRONMENT ]', bg=PANEL, fg=CYAN, font=MONO_B,
-                 anchor='w').pack(fill='x')
+        tk.Label(
+            running,
+            text='[ RUNNING IN THIS ENVIRONMENT ]',
+            bg=PANEL,
+            fg=CYAN,
+            font=MONO_B,
+            anchor='w',
+        ).pack(fill='x')
         self.env_procs = self.scroll_text(running, height=5)
 
     def build_robotics(self, page):
@@ -628,14 +877,19 @@ class GuardianApp:
 
     # ---- background work ------------------------------------------------------------------
 
+    def page_opener(self, name):
+        return lambda _event: self.show_page(name)
+
     def bind_key(self, key, action):
         """Bind a hotkey that stays quiet while the user is typing in an entry."""
+
         def handler(_event):
             if isinstance(self.root.focus_get(), tk.Entry):
                 return None
             action()
             return 'break'
-        for k in {key, key.upper()}:
+
+        for k in dict.fromkeys((key, key.upper())):
             self.root.bind(k, handler)
 
     def focus_search(self):
@@ -647,8 +901,10 @@ class GuardianApp:
         def work():
             try:
                 self.jobs.put((tag, fn()))
-            except Exception as ex:  # noqa: BLE001 -- shown in the UI rather than lost
+            except Exception as ex:  # noqa: BLE001 # pylint: disable=broad-exception-caught
+                # shown in the UI rather than lost
                 self.jobs.put((tag, ex))
+
         threading.Thread(target=work, daemon=True).start()
 
     def scan_processes_forever(self):
@@ -658,10 +914,11 @@ class GuardianApp:
                 nodes, gazebo = probe.robotics_status(infos)
                 by_env = probe.python_processes_by_env(infos, self.envs)
                 self.jobs.put(('procs', (nodes, gazebo, by_env)))
-            except Exception as ex:  # noqa: BLE001
+            except Exception as ex:  # noqa: BLE001 # pylint: disable=broad-exception-caught
                 self.jobs.put(('procs', ex))
             busy = self.page in ('Robotics', 'Environments')
-            time.sleep(SCAN_SECONDS if busy else SCAN_IDLE_SECONDS)
+            self.scan_now.wait(SCAN_SECONDS if busy else SCAN_IDLE_SECONDS)
+            self.scan_now.clear()
 
     def poll_jobs(self):
         try:
@@ -677,9 +934,13 @@ class GuardianApp:
                     self.render_robotics()
                 elif tag == 'procs':
                     self.ros_nodes, self.gz_procs, self.procs_by_env = result
-                    self.alerts.check_gazebo([
-                        (g['info'].pid, g['role'], g['world'], g['info'].started)
-                        for g in self.gz_procs if 'server' in g['role']])
+                    self.alerts.check_gazebo(
+                        [
+                            (g['info'].pid, g['role'], g['world'], g['info'].started)
+                            for g in self.gz_procs
+                            if 'server' in g['role']
+                        ],
+                    )
                     self.render_robotics()
                     self.render_env_list()
                     self.render_env_procs()
@@ -701,10 +962,12 @@ class GuardianApp:
     def on_envs(self, envs):
         order = {kind: i for i, kind in enumerate(KIND_ORDER)}
         self.envs = sorted(envs, key=lambda e: (order.get(e.kind, 99), e.name.lower()))
+        self.scan_now.set()  # match running processes to the new list right away
         kinds = collections.Counter(e.kind for e in self.envs)
         self.env_count.configure(
-            text=f'{len(self.envs)} found  ·  ' + '  '.join(f'{KIND_TITLE[k].lower()} {n}'
-                                                           for k, n in kinds.items()))
+            text=f'{len(self.envs)} found  ·  '
+            + '  '.join(f'{KIND_TITLE[k].lower()} {n}' for k, n in kinds.items()),
+        )
         self.render_env_list()
         if self.env_selected is None and self.envs:
             self.select_env(self.envs[0])
@@ -761,9 +1024,15 @@ class GuardianApp:
             self.env_list.selection_clear(0, 'end')
             self.env_list.selection_set(self.env_rows.index(env))
         self.env_title.configure(
-            text=f'[ {KIND_TITLE.get(env.kind, env.kind.upper())} // {env.name} ]')
-        info = [('python   ', 'head'), (f'{env.version}', 'ok'), (f'   {env.python}\n', 'head'),
-                ('prefix   ', 'head'), (f'{env.prefix}\n', 'text')]
+            text=f'[ {KIND_TITLE.get(env.kind, env.kind.upper())} // {env.name} ]',
+        )
+        info = [
+            ('python   ', 'head'),
+            (f'{env.version}', 'ok'),
+            (f'   {env.python}\n', 'head'),
+            ('prefix   ', 'head'),
+            (f'{env.prefix}\n', 'text'),
+        ]
         for i, site in enumerate(env.site_dirs or ['(no site-packages found)']):
             info += [('site     ' if i == 0 else '         ', 'head'), (f'{site}\n', 'cyan')]
         if env.kind in ('venv', 'uv-tool', 'pipx'):
@@ -792,15 +1061,21 @@ class GuardianApp:
         shown = [p for p in pkgs if needle in p.name.lower()] if needle else pkgs
         sources = collections.Counter(p.source for p in pkgs)
         self.pkg_count.configure(
-            text=f'{len(shown)} of {len(pkgs)}' if needle else
-            f'{len(pkgs)} · ' + ' · '.join(f'{n} {s}' for s, n in sources.most_common()))
+            text=f'{len(shown)} of {len(pkgs)}'
+            if needle
+            else f'{len(pkgs)} · ' + ' · '.join(f'{n} {s}' for s, n in sources.most_common()),
+        )
         chunks = [(f'{"PACKAGE":<40} {"VERSION":<24} SOURCE\n', 'head')]
         for p in shown:
-            chunks += [(f'{p.name[:40]:<40} ', 'text'), (f'{p.version[:24]:<24} ', 'ok'),
-                       (f'{p.source}\n', SOURCE_TAG.get(p.source, 'head'))]
+            chunks += [
+                (f'{p.name[:40]:<40} ', 'text'),
+                (f'{p.version[:24]:<24} ', 'ok'),
+                (f'{p.source}\n', SOURCE_TAG.get(p.source, 'head')),
+            ]
         if not shown:
-            chunks.append(('  no matching packages\n' if needle else '  no packages found\n',
-                           'head'))
+            chunks.append(
+                ('  no matching packages\n' if needle else '  no packages found\n', 'head'),
+            )
         self.write(self.pkg_text, chunks)
 
     def render_env_procs(self):
@@ -810,10 +1085,12 @@ class GuardianApp:
         procs = sorted(self.procs_by_env.get(env.key, []), key=lambda i: -i.cpu)
         chunks = [(f'{"PID":>8} {"USER":<10} {"CPU":>6} {"MEM":>9} {"UP":>9}  COMMAND\n', 'head')]
         for i in procs:
-            chunks += [(f'{i.pid:>8} {i.username[:10]:<10} ', 'text'),
-                       (f'{i.cpu:>5.1f}% ', level_tag(i.cpu)),
-                       (f'{human_bytes(i.rss):>9} {i.uptime:>9}  ', 'text'),
-                       (f'{elide_middle(i.command, 140)}\n', 'cyan')]
+            chunks += [
+                (f'{i.pid:>8} {i.username[:10]:<10} ', 'text'),
+                (f'{i.cpu:>5.1f}% ', level_tag(i.cpu)),
+                (f'{human_bytes(i.rss):>9} {i.uptime:>9}  ', 'text'),
+                (f'{elide_middle(i.command, 140)}\n', 'cyan'),
+            ]
         if not procs:
             chunks.append(('  nothing running from this environment\n', 'head'))
         self.write(self.env_procs, chunks)
@@ -822,53 +1099,94 @@ class GuardianApp:
 
     def render_robotics(self):
         running = collections.Counter(n['distro'] for n in self.ros_nodes if n['kind'] != 'daemon')
-        chunks = [(f'{"DISTRO":<10} {"RCLCPP":<10} {"RCLPY":<9} {"PACKAGES":>8}  {"PYTHON":<11} '
-                   f'{"ROS↔GZ":<7} STATUS\n', 'head')]
+        chunks = [
+            (
+                (
+                    f'{"DISTRO":<10} {"RCLCPP":<10} {"RCLPY":<9} {"PACKAGES":>8}  {"PYTHON":<11} '
+                    f'{"ROS↔GZ":<7} STATUS\n'
+                ),
+                'head',
+            ),
+        ]
         for d in self.ros_installed:
             n = running.get(d['distro'], 0)
-            chunks += [(f'{d["distro"]:<10} ', 'title'),
-                       (f'{d["rclcpp"]:<10} {d["rclpy"]:<9} {d["packages"]:>8}  {d["python"]:<11} ',
-                        'text'),
-                       (f'{"yes" if d["gz_bridge"] else "-":<7} ', 'ok' if d['gz_bridge'] else 'head'),
-                       (f'● {n} running\n' if n else '○ idle\n', 'ok' if n else 'head')]
+            chunks += [
+                (f'{d["distro"]:<10} ', 'title'),
+                (
+                    f'{d["rclcpp"]:<10} {d["rclpy"]:<9} {d["packages"]:>8}  {d["python"]:<11} ',
+                    'text',
+                ),
+                (f'{"yes" if d["gz_bridge"] else "-":<7} ', 'ok' if d['gz_bridge'] else 'head'),
+                (f'● {n} running\n' if n else '○ idle\n', 'ok' if n else 'head'),
+            ]
         if not self.ros_installed:
             chunks.append(('  no ROS 2 installation in /opt/ros\n', 'head'))
         self.write(self.ros_text, chunks)
 
         chunks = [('INSTALLED\n', 'head')]
         for g in self.gz_installed:
-            chunks += [(f'  {g["product"]:<34} ', 'title'), (f'{g["version"]:<22} ', 'ok'),
-                       (f'{g["package"]}\n', 'head')]
+            chunks += [
+                (f'  {g["product"]:<34} ', 'title'),
+                (f'{g["version"]:<22} ', 'ok'),
+                (f'{g["package"]}\n', 'head'),
+            ]
         if not self.gz_installed:
             chunks.append(('  no Gazebo packages found\n', 'head'))
-        chunks.append((f'\nRUNNING\n    {"PID":>8} {"ROLE":<13} {"WORLD":<22} {"DISTRO":<8} '
-                       f'{"CPU":>6} {"MEM":>9} {"UP":>9}\n', 'head'))
+        chunks.append(
+            (
+                (
+                    f'\nRUNNING\n    {"PID":>8} {"ROLE":<13} {"WORLD":<22} {"DISTRO":<8} '
+                    f'{"CPU":>6} {"MEM":>9} {"UP":>9}\n'
+                ),
+                'head',
+            ),
+        )
         for g in self.gz_procs:
             i = g['info']
-            chunks += [('  ● ', 'ok'), (f'{i.pid:>8} ', 'text'), (f'{g["role"]:<13} ', 'warm'),
-                       (f'{g["world"][:22]:<22} ', 'cyan'), (f'{g["distro"] or "-":<8} ', 'violet'),
-                       (f'{i.cpu:>5.1f}% ', level_tag(i.cpu)),
-                       (f'{human_bytes(i.rss):>9} {i.uptime:>9}\n', 'text')]
+            chunks += [
+                ('  ● ', 'ok'),
+                (f'{i.pid:>8} ', 'text'),
+                (f'{g["role"]:<13} ', 'warm'),
+                (f'{g["world"][:22]:<22} ', 'cyan'),
+                (f'{g["distro"] or "-":<8} ', 'violet'),
+                (f'{i.cpu:>5.1f}% ', level_tag(i.cpu)),
+                (f'{human_bytes(i.rss):>9} {i.uptime:>9}\n', 'text'),
+            ]
             for key, value in g['env'].items():
                 if key.startswith(('GZ', 'IGN')):
-                    chunks += [(f'{"":<13}{key} = ', 'head'), (f'{elide_middle(value, 80)}\n', 'text')]
+                    chunks += [
+                        (f'{"":<13}{key} = ', 'head'),
+                        (f'{elide_middle(value, 80)}\n', 'text'),
+                    ]
         if not self.gz_procs:
             chunks.append(('  ○ Gazebo is not running\n', 'head'))
         self.write(self.gz_text, chunks)
 
-        chunks = [(f'{"PID":>8} {"KIND":<7} {"PACKAGE":<18} {"NODE / TARGET":<24} {"DISTRO":<7} '
-                   f'{"DOM":>3} {"RMW":<12} {"CPU":>6} {"MEM":>9} {"UP":>8}\n', 'head')]
+        chunks = [
+            (
+                (
+                    f'{"PID":>8} {"KIND":<7} {"PACKAGE":<18} {"NODE / TARGET":<24} {"DISTRO":<7} '
+                    f'{"DOM":>3} {"RMW":<12} {"CPU":>6} {"MEM":>9} {"UP":>8}\n'
+                ),
+                'head',
+            ),
+        ]
         for n in sorted(self.ros_nodes, key=lambda n: (n['kind'] == 'daemon', -n['info'].cpu)):
             i, env = n['info'], n['env']
-            chunks += [(f'{i.pid:>8} ', 'text'),
-                       (f'{n["kind"]:<7} ', 'warm' if n['kind'] in ('launch', 'run') else 'head'),
-                       (f'{n["package"][:18]:<18} ', 'cyan'), (f'{n["node"][:24]:<24} ', 'title'),
-                       (f'{n["distro"] or "-":<7} ', 'violet'),
-                       (f'{env.get("ROS_DOMAIN_ID", "0"):>3} ', 'text'),
-                       (f'{env.get("RMW_IMPLEMENTATION", "default").removeprefix("rmw_")[:12]:<12} ',
-                        'head'),
-                       (f'{i.cpu:>5.1f}% ', level_tag(i.cpu)),
-                       (f'{human_bytes(i.rss):>9} {i.uptime:>8}\n', 'text')]
+            chunks += [
+                (f'{i.pid:>8} ', 'text'),
+                (f'{n["kind"]:<7} ', 'warm' if n['kind'] in ('launch', 'run') else 'head'),
+                (f'{n["package"][:18]:<18} ', 'cyan'),
+                (f'{n["node"][:24]:<24} ', 'title'),
+                (f'{n["distro"] or "-":<7} ', 'violet'),
+                (f'{env.get("ROS_DOMAIN_ID", "0"):>3} ', 'text'),
+                (
+                    f'{env.get("RMW_IMPLEMENTATION", "default").removeprefix("rmw_")[:12]:<12} ',
+                    'head',
+                ),
+                (f'{i.cpu:>5.1f}% ', level_tag(i.cpu)),
+                (f'{human_bytes(i.rss):>9} {i.uptime:>8}\n', 'text'),
+            ]
         if not self.ros_nodes:
             chunks.append(('  ○ no ROS 2 processes running\n', 'head'))
         self.write(self.nodes_text, chunks)
@@ -878,10 +1196,14 @@ class GuardianApp:
         distros = sorted({n['distro'] for n in live if n['distro']})
         installed = ' '.join(d['distro'] for d in self.ros_installed) or 'not installed'
         dot.configure(fg=EMERALD if live else DIM)
-        text.configure(text=f'{"/".join(distros)} · {len(live)} running' if live
-                       else f'{installed} · idle', fg=TEXT if live else DIM)
+        text.configure(
+            text=f'{"/".join(distros)} · {len(live)} running' if live else f'{installed} · idle',
+            fg=TEXT if live else DIM,
+        )
         dot, text = self.chips['GAZEBO']
-        gz = self.gz_installed[0]['product'].split(' (')[0] if self.gz_installed else 'not installed'
+        gz = (
+            self.gz_installed[0]['product'].split(' (')[0] if self.gz_installed else 'not installed'
+        )
         if self.gz_procs:
             g = self.gz_procs[0]
             dot.configure(fg=EMERALD)
@@ -891,14 +1213,16 @@ class GuardianApp:
             text.configure(text=f'{gz} · idle', fg=DIM)
 
     def build_resources(self, page):
-        percent = lambda v: f'{v:g} %'  # noqa: E731
         self.graphs = []
 
         gpu_series = []
         for d in self.devices:
             prefix = f'GPU{d.index} ' if len(self.devices) > 1 else ''
-            gpu_series += [(f'{prefix}Core', EMERALD), (f'{prefix}VRAM', CYAN),
-                           (f'{prefix}Temp', CRIMSON)]
+            gpu_series += [
+                (f'{prefix}Core', EMERALD),
+                (f'{prefix}VRAM', CYAN),
+                (f'{prefix}Temp', CRIMSON),
+            ]
         if gpu_series:
             frame = section(page, 'GPU')
             self.gpu_graph = LineGraph(frame, gpu_series, fmt=lambda v: f'{v:g}')
@@ -908,14 +1232,14 @@ class GuardianApp:
         ncores = psutil.cpu_count() or 1
         cpu_series = list(zip([f'CPU{i + 1}' for i in range(ncores)], core_colors(ncores)))
         frame = section(page, 'CPU')
-        self.cpu_graph = LineGraph(frame, cpu_series, fmt=percent)
+        self.cpu_graph = LineGraph(frame, cpu_series, fmt=percent_text)
         self.cpu_legend = Legend(frame, cpu_series, columns=5)
         for label in self.cpu_legend.values:
             label.configure(width=7)
 
         mem_series = [('Memory', VIOLET), ('Swap', EMERALD)]
         frame = section(page, 'MEMORY AND SWAP')
-        self.mem_graph = LineGraph(frame, mem_series, fmt=percent)
+        self.mem_graph = LineGraph(frame, mem_series, fmt=percent_text)
         self.mem_legend = Legend(frame, mem_series, columns=2)
 
         net_series = [('Receiving', CYAN), ('Sending', AMBER)]
@@ -925,15 +1249,23 @@ class GuardianApp:
 
         disk_series = [('Reading', CYAN), ('Writing', AMBER)]
         frame = section(page, 'DISK')
-        self.disk_graph = LineGraph(frame, disk_series, fmt=lambda v: human_bytes(v, '/s'),
-                                    cap=None, floor=1024, base=1024)
+        self.disk_graph = LineGraph(
+            frame,
+            disk_series,
+            fmt=lambda v: human_bytes(v, '/s'),
+            cap=None,
+            floor=1024,
+            base=1024,
+        )
         self.disk_legend = Legend(frame, disk_series, columns=2)
 
         self.graphs += [self.cpu_graph, self.mem_graph, self.net_graph, self.disk_graph]
 
-    # ---- behaviour ------------------------------------------------------------------------
+    # ---- behavior ------------------------------------------------------------------------
 
     def show_page(self, name):
+        if name in ('Robotics', 'Environments') and self.page != name:
+            self.scan_now.set()
         self.page = name
         self.pages[name].tkraise()
         for tab_name, (tab, underline) in self.tabs.items():
@@ -956,11 +1288,11 @@ class GuardianApp:
         self.render_hotkeys()
 
     def render_hotkeys(self):
-        on_off = lambda flag: 'ON' if flag else 'OFF'  # noqa: E731
         self.hotkeys.configure(
             text=f'[1-6] Views   [/] Search   [E] Rescan envs   [R] Refresh   '
-                 f'[T] On top: {on_off(self.topmost)}   [N] Alerts: {on_off(self.alerts.enabled)}'
-                 f'   [Q] Exit')
+            f'[T] On top: {on_off_text(self.topmost)}   [N] Alerts: {on_off_text(self.alerts.enabled)}'
+            f'   [Q] Exit',
+        )
 
     @staticmethod
     def net_totals():
@@ -996,22 +1328,34 @@ class GuardianApp:
 
         vm, sw = psutil.virtual_memory(), psutil.swap_memory()
         self.mem_graph.push([vm.percent, sw.percent])
-        self.mem_legend.set([f'{vm.used / 2**30:.1f} GiB ({vm.percent:.1f}%) of {vm.total / 2**30:.1f} GiB',
-                             f'{sw.used / 2**30:.1f} GiB ({sw.percent:.1f}%) of {sw.total / 2**30:.1f} GiB'])
+        self.mem_legend.set(
+            [
+                f'{vm.used / 2**30:.1f} GiB ({vm.percent:.1f}%) of {vm.total / 2**30:.1f} GiB',
+                f'{sw.used / 2**30:.1f} GiB ({sw.percent:.1f}%) of {sw.total / 2**30:.1f} GiB',
+            ],
+        )
 
         rx, tx = self.net_totals()
         rx_rate, tx_rate = (rx - self.last_net[0]) / dt, (tx - self.last_net[1]) / dt
         self.last_net = (rx, tx)
         self.net_graph.push([rx_rate, tx_rate])
-        self.net_legend.set([f'{rate_bits(rx_rate)}  total {human_bytes(rx)}',
-                             f'{rate_bits(tx_rate)}  total {human_bytes(tx)}'])
+        self.net_legend.set(
+            [
+                f'{rate_bits(rx_rate)}  total {human_bytes(rx)}',
+                f'{rate_bits(tx_rate)}  total {human_bytes(tx)}',
+            ],
+        )
 
         rd, wr = self.disk_totals()
         rd_rate, wr_rate = (rd - self.last_disk[0]) / dt, (wr - self.last_disk[1]) / dt
         self.last_disk = (rd, wr)
         self.disk_graph.push([rd_rate, wr_rate])
-        self.disk_legend.set([f'{human_bytes(rd_rate, "/s")}  total {human_bytes(rd)}',
-                              f'{human_bytes(wr_rate, "/s")}  total {human_bytes(wr)}'])
+        self.disk_legend.set(
+            [
+                f'{human_bytes(rd_rate, "/s")}  total {human_bytes(rd)}',
+                f'{human_bytes(wr_rate, "/s")}  total {human_bytes(wr)}',
+            ],
+        )
 
         if self.page == 'Resources':
             for graph in self.graphs:
@@ -1027,8 +1371,12 @@ class GuardianApp:
         for t, limit in ((self.proc_text, 30), (self.proc_full, 500)):
             t.configure(state='normal')
             t.delete('1.0', 'end')
-            t.insert('end', f'{"GPU":>3} {"PID":>8} {"USER":<12} {"VRAM":>10} {"SM":>5}  '
-                            f'{"BADGE":<15} COMMAND\n', 'head')
+            t.insert(
+                'end',
+                f'{"GPU":>3} {"PID":>8} {"USER":<12} {"VRAM":>10} {"SM":>5}  '
+                f'{"BADGE":<15} COMMAND\n',
+                'head',
+            )
             if not snaps:
                 t.insert('end', '  no GPU processes\n', 'ok')
             for p in snaps[:limit]:
@@ -1042,8 +1390,11 @@ class GuardianApp:
                     badge, tag = '[DAEMON]', 'head'
                 else:
                     badge, tag = '', 'ok'
-                t.insert('end', f'{p.device.index:>3} {p.pid:>8} {str(p.username)[:12]:<12} '
-                                f'{p.gpu_memory_human:>10} {sm:>4.0f}%  ')
+                t.insert(
+                    'end',
+                    f'{p.device.index:>3} {p.pid:>8} {str(p.username)[:12]:<12} '
+                    f'{p.gpu_memory_human:>10} {sm:>4.0f}%  ',
+                )
                 t.insert('end', f'{badge:<15} ', tag)
                 t.insert('end', f'{str(p.command)[:200]}\n')
             t.configure(state='disabled')
@@ -1052,11 +1403,19 @@ class GuardianApp:
         t = self.fs_text
         t.configure(state='normal')
         t.delete('1.0', 'end')
-        t.insert('end', f'{"DEVICE":<16} {"DIRECTORY":<28} {"TYPE":<6} {"TOTAL":>10} '
-                        f'{"AVAILABLE":>10} {"USED":>10}  USAGE\n', 'head')
+        t.insert(
+            'end',
+            f'{"DEVICE":<16} {"DIRECTORY":<28} {"TYPE":<6} {"TOTAL":>10} '
+            f'{"AVAILABLE":>10} {"USED":>10}  USAGE\n',
+            'head',
+        )
         for part in psutil.disk_partitions(all=False):
-            if part.fstype in ('squashfs', 'tmpfs', 'devtmpfs', 'overlay') \
-                    or part.mountpoint.startswith('/snap'):
+            if part.fstype in (
+                'squashfs',
+                'tmpfs',
+                'devtmpfs',
+                'overlay',
+            ) or part.mountpoint.startswith('/snap'):
                 continue
             try:
                 usage = psutil.disk_usage(part.mountpoint)
@@ -1064,9 +1423,12 @@ class GuardianApp:
                 continue
             filled = round(20 * usage.percent / 100)
             tag = 'hot' if usage.percent >= 90 else 'warm' if usage.percent >= 75 else 'cyan'
-            t.insert('end', f'{part.device[-16:]:<16} {elide_middle(part.mountpoint, 28):<28} '
-                            f'{part.fstype[:6]:<6} {human_bytes(usage.total):>10} '
-                            f'{human_bytes(usage.free):>10} {human_bytes(usage.used):>10}  ')
+            t.insert(
+                'end',
+                f'{part.device[-16:]:<16} {elide_middle(part.mountpoint, 28):<28} '
+                f'{part.fstype[:6]:<6} {human_bytes(usage.total):>10} '
+                f'{human_bytes(usage.free):>10} {human_bytes(usage.used):>10}  ',
+            )
             t.insert('end', '█' * filled, tag)
             t.insert('end', '░' * (20 - filled), 'head')
             t.insert('end', f' {usage.percent:4.1f}%\n')
@@ -1082,8 +1444,11 @@ class GuardianApp:
         cpu = psutil.cpu_percent()
         vm = psutil.virtual_memory()
         self.cpu.set(cpu, f'{cpu:3.0f}%  ({psutil.cpu_count()} threads)', level_color(cpu))
-        self.ram.set(vm.percent, f'{vm.used / 2**30:.1f} / {vm.total / 2**30:.1f} GiB',
-                     level_color(vm.percent, VIOLET))
+        self.ram.set(
+            vm.percent,
+            f'{vm.used / 2**30:.1f} / {vm.total / 2**30:.1f} GiB',
+            level_color(vm.percent, VIOLET),
+        )
         self.sample_resources(stats)
         self.refresh_processes()
         if self.page == 'File Systems':
@@ -1108,7 +1473,7 @@ def set_window_icon(root):
                 pass
     if icons:
         root.iconphoto(True, *icons)
-        root._guardian_icons = icons  # keep references alive
+        root.guardian_icons = icons  # keep references alive
 
 
 def main():
