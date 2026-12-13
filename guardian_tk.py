@@ -214,16 +214,20 @@ class LineGraph:
 
     AXIS_WIDTH = 96
 
-    def __init__(self, parent, series, fmt, fixed_max=100.0, floor=1.0, height=40, base=10):
+    PERCENT_STEPS = (10, 20, 25, 50, 75, 100)
+
+    def __init__(self, parent, series, fmt, cap=100.0, floor=10.0, height=40, base=10):
+        """`cap` set: percent graph, axis grows in PERCENT_STEPS up to `cap`.
+        `cap` None: rate graph, axis grows without limit in round numbers of `base`."""
         self.fmt = fmt
         self.base = base
-        self.fixed_max = fixed_max
+        self.cap = cap
         self.floor = floor
         self.data = [collections.deque(maxlen=RES_HISTORY) for _ in series]
         self.canvas = tk.Canvas(parent, height=height, bg=BG, highlightthickness=1,
                                 highlightbackground=SLATE)
         self.canvas.pack(fill='both', expand=True)
-        self.lines = [self.canvas.create_line(0, 0, 0, 0, fill=color, width=1.5, smooth=True)
+        self.lines = [self.canvas.create_line(0, 0, 0, 0, fill=color, width=1, smooth=True)
                       for _name, color in series]
         self.canvas.bind('<Configure>', lambda _e: self.draw())
 
@@ -232,10 +236,10 @@ class LineGraph:
             series.append(value)
 
     def scale_max(self):
-        if self.fixed_max:
-            return self.fixed_max
         peak = max((max(series) for series in self.data if series), default=0.0)
         top = max(peak * 1.15, self.floor)
+        if self.cap:
+            return next((s for s in self.PERCENT_STEPS if s >= top and s <= self.cap), self.cap)
         if self.base == 1024:
             magnitude = 1024 ** math.floor(math.log(top, 1024))
             steps = (1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024)
@@ -411,7 +415,7 @@ class GuardianApp:
         return text
 
     def build_resources(self, page):
-        percent = lambda v: f'{v:.0f} %'  # noqa: E731
+        percent = lambda v: f'{v:g} %'  # noqa: E731
         self.graphs = []
 
         gpu_series = []
@@ -421,7 +425,7 @@ class GuardianApp:
                            (f'{prefix}Temp', AMBER)]
         if gpu_series:
             frame = section(page, 'GPU')
-            self.gpu_graph = LineGraph(frame, gpu_series, fmt=lambda v: f'{v:.0f}')
+            self.gpu_graph = LineGraph(frame, gpu_series, fmt=lambda v: f'{v:g}')
             self.gpu_legend = Legend(frame, gpu_series, columns=3)
             self.graphs.append(self.gpu_graph)
 
@@ -440,13 +444,13 @@ class GuardianApp:
 
         net_series = [('Receiving', CYAN), ('Sending', AMBER)]
         frame = section(page, 'NETWORK')
-        self.net_graph = LineGraph(frame, net_series, fmt=rate_bits, fixed_max=None, floor=1250)
+        self.net_graph = LineGraph(frame, net_series, fmt=rate_bits, cap=None, floor=1250)
         self.net_legend = Legend(frame, net_series, columns=2)
 
         disk_series = [('Reading', CYAN), ('Writing', AMBER)]
         frame = section(page, 'DISK')
         self.disk_graph = LineGraph(frame, disk_series, fmt=lambda v: human_bytes(v, '/s'),
-                                    fixed_max=None, floor=1024, base=1024)
+                                    cap=None, floor=1024, base=1024)
         self.disk_legend = Legend(frame, disk_series, columns=2)
 
         self.graphs += [self.cpu_graph, self.mem_graph, self.net_graph, self.disk_graph]
