@@ -245,6 +245,9 @@ def list_packages(env: PyEnv):
 # ---- processes -----------------------------------------------------------------------------
 
 _procs: dict[tuple, psutil.Process] = {}
+_cmdlines: dict[tuple, list] = {}
+_envs_of: dict[tuple, object] = {}
+CMDLINE_SETTLE = 10.0  # seconds; programs such as gz rewrite their title just after starting
 
 
 def _environ(proc):
@@ -293,19 +296,29 @@ class ProcInfo:
         return ' '.join(self.cmdline) or self.name
 
 
+def _cmdline(proc):
+    try:
+        return proc.cmdline()
+    except (psutil.Error, OSError):
+        return []
+
+
 def snapshot_processes():
     """A cheap pass over all processes (name, argv, start time). Process objects are kept between
-    calls so that CPU% of the processes later enriched is measured since the previous scan."""
-    seen, infos = set(), []
-    for proc in psutil.process_iter(['pid', 'name', 'cmdline', 'create_time']):
+    calls so that CPU% of the processes later enriched is measured since the previous scan.
+    argv is read once per process (again while it is young), since it rarely changes."""
+    seen, infos, now = set(), [], time.time()
+    for proc in psutil.process_iter(['pid', 'name', 'create_time']):
         key = (proc.info['pid'], proc.info['create_time'])
         seen.add(key)
         cached = _procs.setdefault(key, proc)
-        infos.append(ProcInfo(key[0], proc.info['name'] or '', proc.info['cmdline'] or [],
-                              key[1] or time.time(), cached))
-    for key in list(_procs):
-        if key not in seen:
-            del _procs[key]
+        started = key[1] or now
+        if key not in _cmdlines or now - started < CMDLINE_SETTLE:
+            _cmdlines[key] = _cmdline(cached)
+        infos.append(ProcInfo(key[0], proc.info['name'] or '', _cmdlines[key], started, cached))
+    for cache in (_procs, _cmdlines, _envs_of):
+        for key in [k for k in cache if k not in seen]:
+            del cache[key]
     return infos
 
 
@@ -335,12 +348,19 @@ def env_for_process(info, envs):
 
 
 def python_processes_by_env(infos, envs):
+    """Python processes grouped by environment key. A process's environment cannot change, so it
+    is looked up once per process (and again when the list of environments changes)."""
     result = {}
     for info in infos:
-        if _is_python(info):
-            env = env_for_process(info.enrich(), envs)
-            if env is not None:
-                result.setdefault(env.key, []).append(info)
+        if not _is_python(info):
+            continue
+        key = (info.pid, info.started)
+        cached = _envs_of.get(key)
+        if cached is None or cached[0] is not envs:
+            cached = _envs_of[key] = (envs, env_for_process(info.enrich(), envs))
+        env = cached[1]
+        if env is not None:
+            result.setdefault(env.key, []).append(info.enrich())
     return result
 
 
