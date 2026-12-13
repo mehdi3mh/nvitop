@@ -1,3 +1,5 @@
+**English** | [العربية](README.ar.md)
+
 # Workstation Guardian
 
 A fork of [nvitop](https://github.com/XuehaiPan/nvitop) that adds a dark "cyber-ops" look and a
