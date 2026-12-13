@@ -50,11 +50,15 @@ def temp_color(celsius):
 
 
 def threat_level(devices_stats):
-    score = 0
-    for temp, util, mem in devices_stats:
-        score += 2 if temp > 90 else 1 if temp > 75 else 0
-        score += 2 if util > 90 else 1 if util > 75 else 0
-        score += 2 if mem > 95 else 1 if mem > 80 else 0
+    score = max(
+        (
+            (2 if temp > 90 else 1 if temp > 75 else 0)
+            + (2 if util > 90 else 1 if util > 75 else 0)
+            + (2 if mem > 95 else 1 if mem > 80 else 0)
+            for temp, util, mem in devices_stats
+        ),
+        default=0,
+    )
     if score >= 4:
         return 'CRITICAL', CRIMSON
     if score >= 2:
